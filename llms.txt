@@ -1,0 +1,35 @@
+# Joynt Foundry
+
+> Foundry is a GitHub Action that turns a GitHub Issue into a verified pull request. A human comments `@foundry go` on an issue; Foundry runs a coding agent on a branch, runs the repository's verify commands, opens a PR into the integration branch, and merges it when a human approves. Three comments control a task: `@foundry go [message]`, `@foundry restart`, `@foundry stop` (`@foundry preview` only deploys a PR's preview). Other comments are context for the agent; labels are status and settings, never commands.
+
+If you are an agent working in a repository that uses Foundry, do not implement changes locally: write a GitHub issue for Foundry, draft the `@foundry` command for a human to post, and review the PR it opens. `foundry init` installs a Claude Code skill at `.claude/skills/foundry/SKILL.md` that spells this out, and facts about that repository are in its `docs/foundry.md`.
+
+## Working through Foundry
+
+- [Claude Code skill](https://raw.githubusercontent.com/joyntshops/foundry/main/packages/foundry/templates/skills/foundry/SKILL.md): how a session writes issues, drives the commands, and reviews Foundry PRs
+- [Writing a task](https://raw.githubusercontent.com/joyntshops/foundry/main/docs/foundry/writing-a-task.md): what the agent sees and how to brief it
+- [Workflows](https://raw.githubusercontent.com/joyntshops/foundry/main/docs/foundry/workflows.md): the commands, labels, sending a PR back, approval and merge
+- [Overview](https://raw.githubusercontent.com/joyntshops/foundry/main/docs/foundry/overview.md): what Foundry does and does not do, and the security model
+
+## Setting up a repository
+
+- [Onboarding](https://raw.githubusercontent.com/joyntshops/foundry/main/docs/foundry/onboarding.md): `foundry init`, configuration, identity, first run
+- [Configuration reference](https://raw.githubusercontent.com/joyntshops/foundry/main/docs/foundry/config-reference.md): every key in `.joynt-foundry.yml`
+- [Example configuration](https://raw.githubusercontent.com/joyntshops/foundry/main/example.joynt-foundry.yml)
+- [Workflow template](https://raw.githubusercontent.com/joyntshops/foundry/main/packages/foundry/templates/foundry.yml): the `.github/workflows/foundry.yml` that `init` writes
+- [GitHub Action](https://raw.githubusercontent.com/joyntshops/foundry/main/docs/foundry/github-action.md): triggers, approval and merge, branch protection
+- [GitHub identity](https://raw.githubusercontent.com/joyntshops/foundry/main/docs/foundry/github-backends.md): the Foundry App, the token broker, self-owned Apps
+
+## Reference
+
+- [CLI reference](https://raw.githubusercontent.com/joyntshops/foundry/main/docs/foundry/cli-reference.md)
+- [Integration branch](https://raw.githubusercontent.com/joyntshops/foundry/main/docs/foundry/integration-strategy.md): promotion, release tags, hotfixes
+- [Preview environments](https://raw.githubusercontent.com/joyntshops/foundry/main/docs/foundry/preview-environments.md)
+- [Agent backends](https://raw.githubusercontent.com/joyntshops/foundry/main/docs/foundry/agent-backends.md)
+- [Troubleshooting](https://raw.githubusercontent.com/joyntshops/foundry/main/docs/foundry/troubleshooting.md)
+
+## Optional
+
+- [Installation](https://raw.githubusercontent.com/joyntshops/foundry/main/docs/foundry/installation.md): the `@joynt/foundry` npm package
+- [Foundry and claude-code-action](https://raw.githubusercontent.com/joyntshops/foundry/main/docs/foundry/comparison.md)
+- [Contributing](https://raw.githubusercontent.com/joyntshops/foundry/main/CONTRIBUTING.md)

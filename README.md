@@ -88,6 +88,17 @@ Reference:
 - [Agent backends](docs/foundry/agent-backends.md) · [Preview environments](docs/foundry/preview-environments.md) · [GitHub identity](docs/foundry/github-backends.md) · [Integration branch](docs/foundry/integration-strategy.md)
 - [Troubleshooting](docs/foundry/troubleshooting.md) · [Foundry and `claude-code-action`](docs/foundry/comparison.md)
 
+## For agents
+
+If you are a coding agent in a repository that uses Foundry, your job is to write and review the work, not to build it locally:
+
+- **Changes go through issues.** Write a GitHub issue sized for one PR, following [Writing a task](docs/foundry/writing-a-task.md). Investigating the code locally is fine; committing to it is not.
+- **Humans run the commands.** Draft the `@foundry go`, `@foundry restart` or `@foundry stop` comment for the issue and let a person with write access post it. Plain comments are context; labels are status.
+- **Review the PR Foundry opens** against the issue, then let a human approve it; approval rebases, re-verifies and merges.
+- **Check GitHub before reporting status.** Labels, checks and merge state change while Foundry runs.
+
+`foundry init` installs this as a Claude Code skill at `.claude/skills/foundry/SKILL.md` ([source](packages/foundry/templates/skills/foundry/SKILL.md)). Facts about a particular repository belong in its `docs/foundry.md`. [`llms.txt`](llms.txt) indexes these docs for language models.
+
 See it working: the [demo repository](https://github.com/joyntshops/foundry-demo) is public, with real issues, agent PRs, runs and previews.
 
 ## Package
