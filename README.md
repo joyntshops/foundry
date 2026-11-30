@@ -52,7 +52,7 @@ Foundry is the orchestration layer, not the agent. It runs Claude Code, aider, o
 
 ## Quick start
 
-1. **Scaffold.** From a clone, run `npx @joynt/foundry init`. It writes `.joynt-foundry.yml`, `.github/workflows/foundry.yml`, and an issue template, and creates the `state:*` and `mode:*` labels. Set `branches:` to the branches you already deploy from; nothing is renamed.
+1. **Scaffold.** From a clone, run `npx @joynt/foundry init`. It writes `.joynt-foundry.yml`, `.github/workflows/foundry.yml`, an issue template, and a Claude Code skill (`.claude/skills/foundry/SKILL.md`), and creates the `state:*` and `mode:*` labels. Set `branches:` to the branches you already deploy from; nothing is renamed.
 2. **Identity.** Add `CLAUDE_CODE_OAUTH_TOKEN` from `claude setup-token` and [install the Foundry App](https://github.com/apps/joynt-foundry/installations/new) on the repository. That is the whole identity setup: no App of your own, no key. (An organization that must not depend on an outside endpoint runs `foundry setup-bot` instead; [Onboarding](docs/foundry/onboarding.md#3-identity) has both.)
 3. **Push** to the default branch. Foundry listens from there.
 4. **Go.** Open an issue, comment `@foundry go`, watch Actions → Foundry.
@@ -87,6 +87,17 @@ Reference:
 - [Configuration](docs/foundry/config-reference.md) · [CLI](docs/foundry/cli-reference.md) · [GitHub Action](docs/foundry/github-action.md)
 - [Agent backends](docs/foundry/agent-backends.md) · [Preview environments](docs/foundry/preview-environments.md) · [GitHub identity](docs/foundry/github-backends.md) · [Integration branch](docs/foundry/integration-strategy.md)
 - [Troubleshooting](docs/foundry/troubleshooting.md) · [Foundry and `claude-code-action`](docs/foundry/comparison.md)
+
+## For agents
+
+If you are a coding agent in a repository that uses Foundry, your job is to write and review the work, not to build it locally:
+
+- **Changes go through issues.** Write a GitHub issue sized for one PR, following [Writing a task](docs/foundry/writing-a-task.md). Investigating the code locally is fine; committing to it is not.
+- **Humans run the commands.** Draft the `@foundry go`, `@foundry restart` or `@foundry stop` comment for the issue and let a person with write access post it. Plain comments are context; labels are status.
+- **Review the PR Foundry opens** against the issue, then let a human approve it; approval rebases, re-verifies and merges.
+- **Check GitHub before reporting status.** Labels, checks and merge state change while Foundry runs.
+
+`foundry init` installs this as a Claude Code skill at `.claude/skills/foundry/SKILL.md` ([source](packages/foundry/templates/skills/foundry/SKILL.md)). Facts about a particular repository belong in its `docs/foundry.md`. [`llms.txt`](llms.txt) indexes these docs for language models.
 
 See it working: the [demo repository](https://github.com/joyntshops/foundry-demo) is public, with real issues, agent PRs, runs and previews.
 
