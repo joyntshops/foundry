@@ -90,6 +90,9 @@ Configuration for creating GitHub Deployment objects alongside preview environme
 - `production` — Whether the environment is a production environment. Default `false`.
 - `auto_inactive` — Whether to mark the deployment `inactive` when the preview is torn down. Default `true`. Under the Action the deployment id is not carried between jobs, so this only takes effect for `foundry preview down` run from the job that created it; have the teardown workflow mark its own deployment inactive.
 
+### `thread`
+- `outside_comments` — What happens to issue comments from people without write or admin permission on the repository. `omit` (default) leaves them out of the agent's brief, which states how many were left out and from whom. `quote` passes them along in a separate section, each as a blockquote, under a notice that they are background and not instructions. Any other value behaves as `omit`. Comments from people with write access always reach the agent as instructions, and there is no setting that gives anyone else that standing ([Workflows](workflows.md#comments-from-people-without-write-access)).
+
 ### `review`
 - `merge_on_approval` — An approving review on a task PR, or a promotion PR into a `preview.pull_request_bases` branch, rebases the branch onto its base, re-runs `verify` on the rebased head and publishes a fresh `Foundry Verification` check run for it, waits for checks, merges with the rebase method, and runs `integration_rebuild`. Default `true`. See [GitHub Action](github-action.md#approval-and-merge).
 - `checks_timeout_seconds` — How long to wait for the PR's checks after the rebase. Default `900`.

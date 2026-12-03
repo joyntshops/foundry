@@ -32,6 +32,8 @@ export class MockGitHubClient implements GitHubClient {
   prReviewComments: PRReviewComment[] = [];
   repoSlug = 'owner/repo';
   collaboratorPermission = 'write';
+  /** Per-login permission, overriding `collaboratorPermission`; an Error value makes that login's lookup throw. */
+  permissions: Map<string, string | Error> = new Map();
   checkRunId = 12345;
 
   // Error injection
@@ -180,7 +182,9 @@ export class MockGitHubClient implements GitHubClient {
 
   async getCollaboratorPermission(repo: string, username: string): Promise<string> {
     this.record('getCollaboratorPermission', [repo, username]);
-    return this.collaboratorPermission;
+    const own = this.permissions.get(username);
+    if (own instanceof Error) throw own;
+    return own ?? this.collaboratorPermission;
   }
 
   async getRepoSlug(): Promise<string> {

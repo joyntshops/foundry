@@ -50,6 +50,12 @@ comment_triggers:                 # the only comments that make Foundry act
   stop: "@foundry stop"           # stop the agent, keep the branch
   preview: "@foundry preview"     # deploy the open PR's preview; "@foundry preview off" tears it down
 
+# ── The thread the agent reads ────────────────────────────────────────
+# Comments from people with write access always reach the agent as instructions.
+# thread:
+#   outside_comments: "omit"      # comments from anyone else: "omit" (default) leaves them out and says
+#                                 # how many; "quote" passes them along as quoted background, not instructions
+
 # ── Unified versioning ────────────────────────────────────────────────
 # Every file that shares one version. First entry is the primary.
 version_sources:

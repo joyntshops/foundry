@@ -55,7 +55,7 @@ Exactly three commands drive the agent. They are comments **on the issue**:
 
 Rules that follow from this:
 
-- **Comments are context, never triggers.** Every human comment on the issue reaches the agent at its next launch, in order. A plain comment starts nothing. Put clarifications in comments or the issue body, then `go`.
+- **Comments are context, never triggers.** Every comment on the issue from someone with write access reaches the agent at its next launch, in order; comments from anyone else are left out unless the repository quotes them as background. A plain comment starts nothing. Put clarifications in comments or the issue body, then `go`.
 - **Labels are status and settings, never commands.** `state:*` labels are Foundry's record of where the task is; only Foundry sets them, and adding one by hand does nothing. `mode:*` and `agent:*` are settings read at launch.
 - **Plan approval is `go`.** On `state:plan-review`, `@foundry go` approves the plan as posted; `@foundry go <feedback>` revises it. There is no separate approve command.
 - **Questions are answered with `go`.** On `state:waiting-for-input`, `@foundry go <answer>`.

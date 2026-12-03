@@ -129,6 +129,10 @@ Foundry handles this: after any merge into `integration`, it checks the other op
 
 From 0.1.66 a review makes Foundry act only when the reviewer has **write** or **admin** permission on the repository, the same rule as for `@foundry` comments. A review from someone with read or triage access, from an outside contributor, or from a bot account that is not a collaborator is left alone; the run's log says `Ignoring the approval of PR #N from <login>: write access ... is required` (or `the review requesting changes on #N`). Have someone with write access submit the review. If no run started at all, the workflow file's `if:` filtered the review out by `author_association`; that filter was added to [the template](../../packages/foundry/templates/foundry.yml) in the same release, and a workflow file written before it still starts a run and gets the same answer from the job.
 
+## The agent ignored a comment on the issue
+
+From 0.1.67 the agent is given, as instructions, only the comments of people with **write** or **admin** permission on the repository. A comment from anyone else is left out of its brief; the run's log says `left N comment(s) out of the agent's brief; their authors have no write access ...` and names them. Restate what matters in your own `@foundry go` message, or set [`thread.outside_comments: quote`](config-reference.md#thread) to pass such comments along as quoted background. A comment from someone with write access that the agent did not act on is a different matter: check that it was posted before the launch, since comments are read when the agent starts, not while it runs.
+
 ## `@foundry preview` did nothing, or replied that it cannot
 
 - **No reply at all, on an issue.** The commenter lacks write access (the run's log says `write access ... is required`), or the comment did not start with the command. Foundry ignores both silently, as for every command.

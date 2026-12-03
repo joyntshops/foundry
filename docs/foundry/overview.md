@@ -22,7 +22,7 @@ Foundry is a GitHub Action. It is not a coding agent, and it is not a server. Th
 
 1. **Claims** the issue when a human with write access comments `@foundry go`: `state:in-progress` plus a structured claim comment that is the task's durable record.
 2. **Isolates** the work in a git worktree on a feature branch cut from the integration branch.
-3. **Launches** the configured agent with the issue body and every human comment on it as its brief.
+3. **Launches** the configured agent with the issue body and the comments of people with write access as its brief.
 4. **Reads the agent's report**: done, needs input, plan ready, or blocked. Control flow never reads the agent's prose.
 5. **Verifies** the result. Failures are posted back to the issue.
 6. **Opens a PR** into the integration branch and labels the issue `state:ready-for-human-review`.
@@ -62,6 +62,7 @@ Everything a later job needs to know is written to GitHub before the current one
 - **Who can start a run.** Only an `@foundry` comment or a pull request review (changes requested, or an approval) from a user the workflow's `if:` admits (`OWNER`, `MEMBER`, `COLLABORATOR`) starts a job, and the job then checks that the commenter or reviewer has write or admin permission on the repository before acting. Anyone else's comment or review is ignored and logged. Labels and plain comments start nothing.
 - **What the agent can do.** The agent runs inside your Actions job with the permissions the workflow grants and the secrets the job exposes. This is the same trust boundary as CI: anything your CI could do, the agent can do. Review the backend commands you configure as you would any CI step.
 - **Issue text is untrusted input.** Titles and bodies reach the agent's command line. Foundry passes them through environment variables (`FOUNDRY_ISSUE_*`) and a file the agent reads, never by re-evaluating them in a shell. If you write your own backend command, keep it that way.
+- **Whose words the agent follows.** The issue body, because someone with write access chose to run it, and the comments of people with write or admin permission. A comment from anyone else is left out of the agent's brief, which states how many were left out; with [`thread.outside_comments: quote`](config-reference.md#thread) it is passed along as quoted background the agent is told not to follow. The agent can still read the live issue when it has network access, so this narrows what Foundry hands it as instruction; it does not hide the issue from it.
 - **Secrets.** `CLAUDE_CODE_OAUTH_TOKEN` bills the Claude plan of whoever generated it; store it as a repository or organization secret. With the public Foundry App there is no key to store: the job proves its identity to the broker with a GitHub-signed OIDC token and receives a one-hour token for this repository only. With a self-owned App, its private key lets jobs act as the App on the repos it is installed on; store it as a secret. Foundry never writes either anywhere.
 - **Verification runs the repo's own commands** in the agent's worktree, so a change to a build script runs during verify. This is true of every CI system and is why merging stays a human action.
 
