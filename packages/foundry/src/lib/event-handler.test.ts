@@ -634,6 +634,7 @@ describe('EventHandler', () => {
         type: 'pr_review',
         task,
         feedback: 'Please fix the error handling in main.ts',
+        reviewer: 'alice',
       });
 
       expect(state.updateTaskStatus).toHaveBeenCalledWith(
@@ -676,7 +677,7 @@ describe('EventHandler', () => {
 
     it('review feedback is framed as a review', async () => {
       const task = makeTask({ status: 'pr-open', pr_number: 5 });
-      await handler.handleEvent({ type: 'pr_review', task, feedback: 'Rename the variable.' });
+      await handler.handleEvent({ type: 'pr_review', task, feedback: 'Rename the variable.', reviewer: 'alice' });
       expect(worktree.ensureWorktree).toHaveBeenCalled();
       const env = mockWorkerSpawn.mock.calls.at(-1)![0].env;
       expect(env.FOUNDRY_RESUME_CONTEXT).toContain('requested changes');

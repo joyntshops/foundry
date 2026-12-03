@@ -318,7 +318,17 @@ describe('webhookToEvents', () => {
         expect(events[0].task.issue).toBe(42);
         expect(events[0].feedback).toContain('Please fix the error handling');
         expect(events[0].feedback).toContain('reviewer');
+        expect(events[0].reviewer).toBe('reviewer');
       }
+    });
+
+    it('carries an empty reviewer when the payload names nobody, so authorization fails closed', () => {
+      mockGetAllTasks.mockReturnValue([makeTask({ branch: 'feature/42-fix-bug' })]);
+      const pull_request = { number: 9, head: { ref: 'feature/42-fix-bug' }, base: { ref: 'integration' } };
+      const changes = webhookToEvents('pull_request_review', { action: 'submitted', review: { state: 'changes_requested', body: 'x' }, pull_request }, config);
+      const approved = webhookToEvents('pull_request_review', { action: 'submitted', review: { state: 'approved' }, pull_request }, config);
+      expect((changes[0] as any).reviewer).toBe('');
+      expect((approved[0] as any).reviewer).toBe('');
     });
 
     it('maps an approved review on a task PR to pr_approved with the task', () => {

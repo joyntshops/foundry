@@ -88,8 +88,9 @@ export async function runAction(opts: ActionOptions): Promise<void> {
   const handler = new EventHandler(config, repoDir);
 
   for (const event of events) {
-    if (event.type === 'command' && event.via === 'comment' && !(await canCommand(config, event.commentAuthor))) {
-      log.warn(`Ignoring "${event.command}" on #${event.issue} from ${event.commentAuthor}: write access to ${config.repo} is required.`);
+    const human = actedBy(event);
+    if (human && !(await canCommand(config, human.login))) {
+      log.warn(`Ignoring ${human.what} from ${human.login || 'an unknown user'}: write access to ${config.repo} is required.`);
       continue;
     }
     log.info(`Handling ${describe(event)}`);
@@ -129,6 +130,25 @@ async function driveToCompletion(config: FoundryConfig, repoDir: string, handler
   }
 
   log.warn(`Stopped after ${MAX_COMPLETION_ROUNDS} completion rounds.`);
+}
+
+/**
+ * The person whose action this event is, when a person's action is what makes
+ * Foundry act: a command comment, a review that sends the agent back, an
+ * approval that merges. Each needs write access. Events Foundry raised itself
+ * (dispatches, merges, pushes) have nobody to check.
+ */
+function actedBy(event: FoundryEvent): { login: string; what: string } | null {
+  switch (event.type) {
+    case 'command':
+      return event.via === 'comment' ? { login: event.commentAuthor, what: `"${event.command}" on #${event.issue}` } : null;
+    case 'pr_review':
+      return { login: event.reviewer, what: `the review requesting changes on #${event.task.issue}` };
+    case 'pr_approved':
+      return { login: event.reviewer, what: `the approval of PR #${event.pr_number}` };
+    default:
+      return null;
+  }
 }
 
 function describe(event: FoundryEvent): string {

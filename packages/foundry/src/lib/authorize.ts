@@ -1,12 +1,15 @@
 /**
  * Who may command Foundry.
  *
- * Anyone can comment on a public repository's issues, and a comment is all it
- * takes to start a paid agent run. The workflow's `if:` filters on
- * `author_association` before a runner is even started; this is the precise
- * check inside the job: the commenter must hold write or admin permission on
- * the repository. Commands Foundry dispatches to itself are not checked here
- * (`workflow_dispatch` already requires `actions: write`).
+ * Anyone can comment on a public repository's issues and review its pull
+ * requests, and a comment or a review is all it takes to start a paid agent
+ * run or a merge. The workflow's `if:` filters on `author_association` before
+ * a runner is even started; this is the precise check inside the job: the
+ * commenter or reviewer must hold write or admin permission on the
+ * repository. `commands/action.ts` applies it to every command comment, every
+ * review that requests changes and every approval. Commands Foundry
+ * dispatches to itself are not checked here (`workflow_dispatch` already
+ * requires `actions: write`).
  *
  * Fails closed: if the permission cannot be read, the command is ignored.
  */

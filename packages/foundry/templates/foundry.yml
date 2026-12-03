@@ -70,7 +70,9 @@ jobs:
     # any command. On a pull request, `@foundry preview` only: the commands
     # that drive the agent belong on the issue, and the job refuses to preview
     # a pull request from a fork. Plain comments and labels never start a run;
-    # the agent reads them at its next launch. PR events: merges, and PRs into
+    # the agent reads them at its next launch. Reviews: a request for changes
+    # or an approval, from people associated with the repo; the job requires
+    # write permission of the reviewer too. PR events: merges, and PRs into
     # the production branch (previewed when preview.pull_request_bases lists it).
     if: >-
       (github.event_name == 'issue_comment' &&
@@ -82,7 +84,8 @@ jobs:
         (github.event.pull_request.merged == true ||
          github.event.pull_request.base.ref == '__PRODUCTION_BRANCH__')) ||
       (github.event_name == 'pull_request_review' &&
-        (github.event.review.state == 'changes_requested' || github.event.review.state == 'approved')) ||
+        (github.event.review.state == 'changes_requested' || github.event.review.state == 'approved') &&
+        contains(fromJSON('["OWNER", "MEMBER", "COLLABORATOR"]'), github.event.review.author_association)) ||
       github.event_name == 'workflow_dispatch' ||
       github.event_name == 'schedule'
     runs-on: ubuntu-latest

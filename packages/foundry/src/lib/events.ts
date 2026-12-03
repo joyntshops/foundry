@@ -61,6 +61,8 @@ export interface PRReviewEvent {
   type: 'pr_review';
   task: TaskState;
   feedback: string;
+  /** Who submitted the review. Authorized like a commenter: write access to the repository. */
+  reviewer: string;
 }
 
 export interface AgentCompletedEvent {
@@ -89,6 +91,7 @@ export interface PRApprovedEvent {
   pr_number: number;
   branch: string;
   base: string;
+  /** Who approved. Authorized like a commenter: write access to the repository. */
   reviewer: string;
   /** Set when the PR belongs to a Foundry task. */
   task?: TaskState;
