@@ -34,7 +34,7 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           STEP_SECRET: CANARY_STEPENV_c0de
           FROM_OUTPUT: ${{ steps.seed.outputs.token }}
-        run: bash .github/spike/agent-user.sh
+        run: bash .github/spike/systemd.sh
       - name: A later step still works after the lockdown
         if: always()
         run: echo "later step ran as $(id -un); home mode $(stat -c %a /home/runner)"
