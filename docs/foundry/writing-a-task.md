@@ -8,7 +8,7 @@ A Claude Code session in a repository set up by `foundry init` has a skill (`.cl
 
 At every launch Foundry gives the agent:
 
-- **The issue**: title, URL, and body, plus **every human comment so far, in order**, written to a file the agent reads first. Foundry's own comments are left out. A relaunch after a question or a review also says what the agent asked, what the human answered, and that the branch already holds its earlier commits.
+- **The issue**: title, URL, and body, plus **every comment so far from people with write access, in order**, written to a file the agent reads first. Foundry's own comments are left out, and comments from people without write access are left out or quoted as background ([Workflows](workflows.md#comments-from-people-without-write-access)). A relaunch after a question or a review also says what the agent asked, what the human answered, and that the branch already holds its earlier commits.
 - **A standing instruction**, the kind a stakeholder gives a developer: read the whole issue; decide small things yourself and list them as assumptions; ask only when the answer changes the work, with options; change only what is needed; commit as you go; never push or open PRs; run the verify commands; report truthfully.
 - **The repository**, checked out in a worktree on the task's branch, with whatever `CLAUDE.md` or equivalent the repo keeps for agents.
 

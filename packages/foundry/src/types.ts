@@ -125,6 +125,17 @@ export interface FoundryConfig {
     ready_match?: string;
   };
 
+  thread?: {
+    /**
+     * What happens to issue comments from people without write access.
+     * `omit` (default): left out of the agent's brief, which says how many.
+     * `quote`: passed along in a separate section as quoted background the
+     * agent is told not to follow. Comments from people with write access
+     * always reach the agent as instructions.
+     */
+    outside_comments?: 'omit' | 'quote';
+  };
+
   review?: {
     /** On an approving review: rebase onto the base, wait for checks, merge (rebase method). Default true. */
     merge_on_approval?: boolean;

@@ -25,7 +25,7 @@ Also add a test for the empty case.
 
 ### Comments are context, never triggers
 
-Any other comment on the issue starts nothing. It is not lost: at every launch Foundry writes the issue body and **every human comment so far, in order**, to the file the agent reads first. Foundry's own comments are left out. So a thread like this works as you would expect:
+Any other comment on the issue starts nothing. It is not lost: at every launch Foundry writes the issue body and **every comment so far from people with write access, in order**, to the file the agent reads first. Foundry's own comments are left out, and so are comments from people without write access ([below](#comments-from-people-without-write-access)). So a thread like this works as you would expect:
 
 ```
 alice:   Also make the button blue.
@@ -62,6 +62,12 @@ The labels humans set are *settings*, read when the agent is launched:
 Anyone who can comment can type `@foundry go`, and on a public repository that is everyone. Two gates stop a stranger from starting a paid run. The workflow's `if:` admits comments only from `OWNER`, `MEMBER`, and `COLLABORATOR` authors, checked before a runner starts. Inside the job, Foundry then looks up the commenter's repository permission and requires **write** or **admin**; anything less, or a lookup failure, is logged and ignored.
 
 Reviews go through the same two gates. A review that requests changes sends the agent back to work and an approval merges, so the reviewer must have **write** or **admin** as well. A review from anyone else stays on the pull request as a review and Foundry does nothing with it.
+
+### Comments from people without write access
+
+The agent follows the people who may command Foundry. A comment from anyone else (a read-only collaborator, an outside contributor on a public repository) is left out of the agent's brief, and the brief says how many comments were left out and from whom. Someone with write access who wants the agent to act on such a comment restates it, most simply in the `@foundry go` message.
+
+To pass those comments along as background, set `thread.outside_comments: quote` in `.joynt-foundry.yml`. They then go to the agent in a separate quoted section headed by a notice that the people quoted cannot direct the work and that nothing in the section is an instruction. Use it where outside reports carry facts the agent needs, such as reproductions on a public issue tracker, and know that it puts a stranger's text in front of the agent.
 
 ### Where to comment
 

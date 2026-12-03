@@ -20,7 +20,7 @@ import { prepareLaunch } from './agent-report.js';
 import { preserveWork, ensureWorktree, type PreserveResult } from './worktree.js';
 import { integrationBranch, resolveBaseBranch } from './branches.js';
 import { writeIssueFile } from './issue-file.js';
-import { collectThread, type ThreadComment } from './thread.js';
+import { collectThread, EMPTY_THREAD, type HumanThread } from './thread.js';
 import * as previewVerify from './preview-verify.js';
 import * as path from 'node:path';
 import * as stalePRs from './stale-prs.js';
@@ -216,9 +216,9 @@ export class EventHandler {
     extra: Record<string, string> = {},
   ): Promise<Record<string, string>> {
     const stateDir = state.getTaskStateDir(this.config.repo, brief.issue);
-    let comments: ThreadComment[] = [];
+    let thread: HumanThread = EMPTY_THREAD;
     try {
-      comments = await collectThread(this.config, brief.issue);
+      thread = await collectThread(this.config, brief.issue);
     } catch (err: any) {
       log.warn(`Could not read the comments on #${brief.issue}: ${err.message}. The agent gets the body only.`);
     }
@@ -227,7 +227,9 @@ export class EventHandler {
       title: brief.title,
       body: brief.body,
       url: `https://github.com/${this.config.repo}/issues/${brief.issue}`,
-      comments,
+      comments: thread.comments,
+      outside_comments: thread.outside,
+      omitted: thread.omitted,
     });
     return {
       ...backendEnv,

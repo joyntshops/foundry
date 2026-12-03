@@ -93,9 +93,10 @@ vi.mock('./claim.js', () => ({
   markFailed: vi.fn(),
 }));
 
-vi.mock('./thread.js', () => ({
-  collectThread: vi.fn().mockResolvedValue([]),
-}));
+vi.mock('./thread.js', () => {
+  const EMPTY_THREAD = { comments: [], outside: [], omitted: { count: 0, authors: [] } };
+  return { EMPTY_THREAD, collectThread: vi.fn().mockResolvedValue(EMPTY_THREAD) };
+});
 
 vi.mock('./verify.js', () => ({
   VERIFY_CHECK_NAME: 'Foundry Verification',
@@ -688,10 +689,16 @@ describe('EventHandler', () => {
   describe('the issue is delivered as a file', () => {
     it('on first launch, from the fetched issue, with the thread so far', async () => {
       vi.mocked(github.getIssue).mockResolvedValue({ ...ISSUE, title: 'Add login', body: '## What\nA page.' });
-      vi.mocked(thread.collectThread).mockResolvedValueOnce([{ author: 'alice', created_at: 't', body: 'Also dark mode.' }]);
+      vi.mocked(thread.collectThread).mockResolvedValueOnce({
+        comments: [{ author: 'alice', created_at: 't', body: 'Also dark mode.' }],
+        outside: [{ author: 'bob', created_at: 't2', body: 'It crashes on Safari.' }],
+        omitted: { count: 1, authors: ['mallory'] },
+      });
       await handler.handleEvent(cmd('go', null));
       expect(issueFile.writeIssueFile).toHaveBeenCalledWith(expect.any(String), expect.objectContaining({
         number: 42, title: 'Add login', body: '## What\nA page.', comments: [{ author: 'alice', created_at: 't', body: 'Also dark mode.' }],
+        outside_comments: [{ author: 'bob', created_at: 't2', body: 'It crashes on Safari.' }],
+        omitted: { count: 1, authors: ['mallory'] },
       }));
       expect(mockWorkerSpawn.mock.calls.at(-1)![0].env.FOUNDRY_ISSUE_FILE).toBe('/tmp/state/42/issue.md');
     });
@@ -705,7 +712,7 @@ describe('EventHandler', () => {
     it('a thread that cannot be read does not block the launch', async () => {
       vi.mocked(thread.collectThread).mockRejectedValueOnce(new Error('api down'));
       await handler.handleEvent(cmd('go', makeTask({ status: 'failed' })));
-      expect(issueFile.writeIssueFile).toHaveBeenCalledWith(expect.any(String), expect.objectContaining({ comments: [] }));
+      expect(issueFile.writeIssueFile).toHaveBeenCalledWith(expect.any(String), expect.objectContaining({ comments: [], outside_comments: [], omitted: { count: 0, authors: [] } }));
       expect(mockWorkerSpawn).toHaveBeenCalled();
     });
   });
