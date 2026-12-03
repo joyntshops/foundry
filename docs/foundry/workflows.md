@@ -61,6 +61,8 @@ The labels humans set are *settings*, read when the agent is launched:
 
 Anyone who can comment can type `@foundry go`, and on a public repository that is everyone. Two gates stop a stranger from starting a paid run. The workflow's `if:` admits comments only from `OWNER`, `MEMBER`, and `COLLABORATOR` authors, checked before a runner starts. Inside the job, Foundry then looks up the commenter's repository permission and requires **write** or **admin**; anything less, or a lookup failure, is logged and ignored.
 
+Reviews go through the same two gates. A review that requests changes sends the agent back to work and an approval merges, so the reviewer must have **write** or **admin** as well. A review from anyone else stays on the pull request as a review and Foundry does nothing with it.
+
 ### Where to comment
 
 - **Issue comments** work for every command.
@@ -99,7 +101,7 @@ Either way the agent is relaunched on its branch with the whole thread and conti
 
 ## Approving
 
-Approving the PR on GitHub is the merge button (`review.merge_on_approval`, on by default). Foundry rebases the branch onto its base, waits for the PR's checks, merges with the rebase method, runs `integration_rebuild`, and finishes the task: `state:done`, issue closed, preview down. Red or pending checks stop before the merge with the reason on the PR. If the rebase conflicts, the agent is sent to resolve it and a second approval merges. `foundry review <pr>` does the same from a checkout.
+Approving the PR on GitHub is the merge button (`review.merge_on_approval`, on by default), for a reviewer with write access. Foundry rebases the branch onto its base, waits for the PR's checks, merges with the rebase method, runs `integration_rebuild`, and finishes the task: `state:done`, issue closed, preview down. Red or pending checks stop before the merge with the reason on the PR. If the rebase conflicts, the agent is sent to resolve it and a second approval merges. `foundry review <pr>` does the same from a checkout.
 
 After any merge into `integration`, Foundry checks the other open task PRs and sends the agent back to any that now conflict.
 

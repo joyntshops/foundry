@@ -26,8 +26,8 @@ A human then acts on GitHub. Each action is another event, another job:
 | `issue_comment.created` | `@foundry stop` | cancel the running job, keep the branch, mark the task failed |
 | `issue_comment.created` | `@foundry preview` or `@foundry preview off`, by a user with write access, on an issue or on a pull request | deploy the open PR's preview and verify it, or tear it down; the task's state is untouched |
 | `schedule` | | mark in-progress issues with no live run as failed; tear down previews past `preview.ttl_hours` |
-| `pull_request_review.submitted` | state is `changes_requested` | send the review to the agent |
-| `pull_request_review.submitted` | state is `approved`, on a task PR or a `pull_request_bases` PR | rebase onto the base, wait for checks, merge (rebase method), run `integration_rebuild`, complete the task or tear the promotion preview down |
+| `pull_request_review.submitted` | state is `changes_requested`, by a user with write access | send the review to the agent |
+| `pull_request_review.submitted` | state is `approved`, by a user with write access, on a task PR or a `pull_request_bases` PR | rebase onto the base, wait for checks, merge (rebase method), run `integration_rebuild`, complete the task or tear the promotion preview down |
 | `pull_request.closed` | `merged` is true | `state:done`, close the issue, preview down; then send the agent back to sibling PRs that now conflict |
 | `workflow_dispatch` | inputs `issue`, `command`, `message` | the command, as if commented; also how Foundry hands work to itself |
 | `pull_request.opened` / `synchronize` / `reopened` / `closed` | base in `preview.pull_request_bases` | preview up / redeploy / down for a PR that is not a task |
@@ -82,7 +82,7 @@ A fork pull request never gets `id-token: write`, so a fork cannot obtain the up
 
 ## Approval and merge
 
-An approving review on a task PR, or on a promotion PR into a `pull_request_bases` branch, is the merge button. Foundry rebases the branch onto its base and pushes it; when that changed the head, it runs `verify` again and publishes the result as a new **Foundry Verification** check run, because the agent's run is on the old head and the commit being merged needs its own; it then waits for the PR's checks, merges with the rebase method, runs `integration_rebuild`, and finishes the lifecycle in the same job. A conflict, or a verify failure on the rebased head, sends the agent back and asks for a second approval once it is green. Red or still-pending checks stop before the merge, with the reason on the PR. `review.merge_on_approval: false` turns this off. Preview verification is not repeated after the rebase.
+An approving review on a task PR, or on a promotion PR into a `pull_request_bases` branch, is the merge button when the reviewer has write access to the repository; Foundry checks that itself and does not rely on a branch rule to refuse the merge. Foundry rebases the branch onto its base and pushes it; when that changed the head, it runs `verify` again and publishes the result as a new **Foundry Verification** check run, because the agent's run is on the old head and the commit being merged needs its own; it then waits for the PR's checks, merges with the rebase method, runs `integration_rebuild`, and finishes the lifecycle in the same job. A conflict, or a verify failure on the rebased head, sends the agent back and asks for a second approval once it is green. Red or still-pending checks stop before the merge, with the reason on the PR. `review.merge_on_approval: false` turns this off. Preview verification is not repeated after the rebase.
 
 After any merge into the integration branch, the same job lists the other open Foundry PRs into that base and, for each one that now conflicts, dispatches the agent with a rebase instruction.
 

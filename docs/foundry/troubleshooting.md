@@ -125,6 +125,10 @@ Before 0.1.64, when Foundry merged a PR on approval while running as a GitHub Ap
 
 Foundry handles this: after any merge into `integration`, it checks the other open Foundry PRs and, for each that now conflicts, posts a note on the issue and dispatches the agent with a rebase instruction. If the note says Foundry *could not* start the agent, the workflow is missing the `workflow_dispatch` trigger or `actions: write`; add them from the template, then reply with the quoted instruction. Requesting changes on the conflicting PR does nothing, because GitHub runs no workflow for a PR with conflicts.
 
+## I approved the PR, or requested changes, and nothing happened
+
+From 0.1.66 a review makes Foundry act only when the reviewer has **write** or **admin** permission on the repository, the same rule as for `@foundry` comments. A review from someone with read or triage access, from an outside contributor, or from a bot account that is not a collaborator is left alone; the run's log says `Ignoring the approval of PR #N from <login>: write access ... is required` (or `the review requesting changes on #N`). Have someone with write access submit the review. If no run started at all, the workflow file's `if:` filtered the review out by `author_association`; that filter was added to [the template](../../packages/foundry/templates/foundry.yml) in the same release, and a workflow file written before it still starts a run and gets the same answer from the job.
+
 ## `@foundry preview` did nothing, or replied that it cannot
 
 - **No reply at all, on an issue.** The commenter lacks write access (the run's log says `write access ... is required`), or the comment did not start with the command. Foundry ignores both silently, as for every command.

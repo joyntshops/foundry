@@ -247,7 +247,7 @@ function mapPullRequestReview(
 
   if (review.state === 'changes_requested') {
     if (!task) return [];
-    return [{ type: 'pr_review', task, feedback: buildReviewFeedback(review) }];
+    return [{ type: 'pr_review', task, feedback: buildReviewFeedback(review), reviewer: review.user?.login ?? '' }];
   }
 
   if (review.state === 'approved' && config.review?.merge_on_approval !== false) {
@@ -258,7 +258,7 @@ function mapPullRequestReview(
       pr_number: pr.number,
       branch,
       base,
-      reviewer: review.user?.login ?? 'unknown',
+      reviewer: review.user?.login ?? '',
       ...(task ? { task } : {}),
     }];
   }
