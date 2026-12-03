@@ -1,0 +1,40 @@
+# Throwaway experiment, not part of Foundry: can the coding agent run as a
+# separate OS user on a hosted runner and be kept away from the job's
+# credentials? Every "secret" here is a fake canary. Runs only on this branch.
+name: "Spike: agent as a separate OS user"
+
+on:
+  push:
+    branches: ['spike/agent-os-user']
+
+permissions:
+  contents: read
+
+jobs:
+  spike:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+      # Leave canaries where real steps leave secrets: a step output, GITHUB_ENV,
+      # and a literal in an inline script (how an interpolated secret lands on disk).
+      - name: Seed canaries
+        id: seed
+        run: |
+          echo "token=CANARY_OUTPUT_7f3a" >> "$GITHUB_OUTPUT"
+          echo "SEEDED=CANARY_GHENV_9b2c" >> "$GITHUB_ENV"
+          : "inline literal CANARY_SCRIPT_41de"
+      - name: Run the spike
+        env:
+          GH_TOKEN: ${{ github.token }}
+          STEP_SECRET: CANARY_STEPENV_c0de
+          FROM_OUTPUT: ${{ steps.seed.outputs.token }}
+        run: bash .github/spike/agent-user.sh
+      - name: A later step still works after the lockdown
+        if: always()
+        run: echo "later step ran as $(id -un); home mode $(stat -c %a /home/runner)"

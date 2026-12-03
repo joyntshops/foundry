@@ -1,0 +1,100 @@
+#!/usr/bin/env bash
+# Runs AS THE RUNNER USER (the stand-in for the Foundry harness).
+set -u
+AG=agentx
+HERE="$GITHUB_WORKSPACE/.github/spike"
+hdr(){ echo; echo "================ $1"; }
+p(){ printf '  %-58s : %s\n' "$1" "$2"; }
+as_agent(){ sudo -u "$AG" -H env -i PATH="$PATH" HOME="/home/$AG" "$@"; }
+
+hdr "0. Facts about this runner"
+p "image" "${ImageOS:-?} ${ImageVersion:-?}, kernel $(uname -r), git $(git --version | cut -d' ' -f3)"
+p "harness user" "$(id -un) (groups: $(id -Gn))"
+p "yama ptrace_scope" "$(cat /proc/sys/kernel/yama/ptrace_scope 2>/dev/null)"
+p "/proc mount options" "$(findmnt -no OPTIONS /proc)"
+for f in /home/runner /home/runner/work "$RUNNER_TEMP" "$RUNNER_TEMP/_runner_file_commands" "$GITHUB_WORKSPACE" "$GITHUB_WORKSPACE/.git/config" "$GITHUB_OUTPUT" "$GITHUB_ENV" "$GITHUB_EVENT_PATH" /var/run/docker.sock /opt/hostedtoolcache; do
+  p "mode of $f" "$(stat -c '%a %U:%G' "$f" 2>/dev/null || echo missing)"
+done
+p "step script files in RUNNER_TEMP" "$(ls "$RUNNER_TEMP"/*.sh 2>/dev/null | wc -l | tr -d ' ') (modes: $(stat -c %a "$RUNNER_TEMP"/*.sh 2>/dev/null | sort -u | tr '\n' ' '))"
+p "runner processes" "$(pgrep -a -f 'Runner\.(Listener|Worker)' | awk '{print $2}' | xargs -n1 basename 2>/dev/null | tr '\n' ' ')"
+
+hdr "1. Create the agent user"
+sudo useradd -m -s /bin/bash "$AG"
+p "agent user" "$(id "$AG")"
+p "agent home mode" "$(stat -c '%a %U:%G' /home/$AG)"
+p "sudoers entries naming the agent" "$(sudo grep -r -l "$AG" /etc/sudoers /etc/sudoers.d 2>/dev/null | wc -l | tr -d ' ')"
+
+# Stand-ins for the harness: a process with a secret in its environment, one
+# with a secret on its command line, and a secret file only the runner can read.
+HARNESS_ENV_SECRET=CANARY_PROCENV_55aa sleep 900 &
+HP=$!
+python3 -c 'import time; time.sleep(900)' CANARY_ARGV_aa11 &
+AP=$!
+( umask 077; echo CANARY_FILE_e1e1 > /home/runner/secret.txt )
+chmod 755 "$HERE"/*.sh
+
+cp "$HERE"/probe.sh "$HERE"/agent-git.sh /tmp/ && chmod 755 /tmp/probe.sh /tmp/agent-git.sh
+
+hdr "2. What the agent user can reach, runner as GitHub ships it"
+as_agent bash /tmp/probe.sh "$HP" "$GITHUB_WORKSPACE" "$RUNNER_TEMP" "$GITHUB_EVENT_PATH"
+
+hdr "3. Lock down: chmod 750 /home/runner"
+sudo chmod 750 /home/runner
+p "mode of /home/runner now" "$(stat -c '%a %U:%G' /home/runner)"
+as_agent bash /tmp/probe.sh "$HP" "$GITHUB_WORKSPACE" "$RUNNER_TEMP" "$GITHUB_EVENT_PATH"
+
+hdr "4. Can the agent user still do its job? (toolchain outside /home/runner)"
+npm install -g --no-audit --no-fund @anthropic-ai/claude-code@2.1.312 >/dev/null 2>&1; p "claude CLI installed by the harness" "exit $?"
+corepack enable >/dev/null 2>&1
+for c in "node --version" "npm --version" "git --version" "corepack --version" "yarn --version" "claude --version" "python3 --version" "curl --version"; do
+  out=$(as_agent bash -lc "cd ~ && $c" 2>&1 | head -1); p "agent runs: $c" "${out:0:60}"
+done
+out=$(as_agent bash -lc 'mkdir -p ~/t && cd ~/t && npm init -y >/dev/null 2>&1 && npm install --no-audit --no-fund left-pad >/dev/null 2>&1 && node -e "console.log(require(\"left-pad\")(\"ok\",4))"' 2>&1 | tail -1); p "agent installs and runs an npm package in its own home" "$out"
+
+hdr "5. Git handoff without the harness ever running git in the agent's repository"
+cd "$GITHUB_WORKSPACE"
+git bundle create /tmp/base.bundle HEAD >/dev/null 2>&1; chmod 644 /tmp/base.bundle
+sudo mkdir -p /srv/aw && sudo chown "$AG":"$AG" /srv/aw && sudo chmod 755 /srv/aw
+as_agent bash /tmp/agent-git.sh
+before=$(ls /tmp/ran-*-by-runner 2>/dev/null | wc -l | tr -d ' ')
+out=$(git -C /srv/aw/repo log -1 --format=%s 2>&1 | head -1); p "harness runs git directly in the agent's repo" "${out:0:90}"
+out=$(git fetch -q /srv/aw/repo HEAD 2>&1 | head -1); p "harness fetches from the agent's repo by path" "${out:-fetched} "
+p "  traps that ran as the runner so far" "$(ls /tmp/ran-*-by-runner 2>/dev/null | wc -l | tr -d ' ') (before: $before)"
+out=$(git fetch -q /tmp/agent.bundle HEAD 2>&1 | head -1); p "harness imports the agent's bundle" "${out:-fetched}"
+p "  imported commit" "$(git log -1 --format='%h %s' FETCH_HEAD 2>&1 | head -1)"
+git worktree add -q /tmp/harness-wt FETCH_HEAD >/dev/null 2>&1; p "harness checks the imported commit out in its own worktree" "exit $? ($(ls /tmp/harness-wt 2>/dev/null | grep -c spike-agent-file) agent file present)"
+git -C /tmp/harness-wt diff HEAD~1 --stat >/dev/null 2>&1; git -C /tmp/harness-wt status >/dev/null 2>&1
+git -C /tmp/harness-wt -c user.email=h@example.invalid -c user.name=h rebase -q HEAD~1 >/dev/null 2>&1
+p "  traps that ran as the runner after import, checkout, diff, rebase" "$(ls /tmp/ran-*-by-runner 2>/dev/null | wc -l | tr -d ' ')"
+ls /tmp/ran-*-by-runner 2>/dev/null | sed 's/^/        /'
+out=$(git fetch -q --upload-pack "sudo -u $AG git-upload-pack" /srv/aw/repo HEAD 2>&1 | head -1); p "alternative: fetch with upload-pack run as the agent user" "${out:-fetched}"
+p "  traps that ran as the runner after that" "$(ls /tmp/ran-*-by-runner 2>/dev/null | wc -l | tr -d ' ')"
+
+hdr "6. Reading a file the agent wrote (it planted a symlink to a runner-only secret)"
+if cat /srv/aw/report.json 2>/dev/null | grep -q CANARY_FILE; then p "harness reads it as itself" "FOLLOWS the link and gets the secret"; else p "harness reads it as itself" "did not get the secret"; fi
+if sudo -u "$AG" cat /srv/aw/report.json 2>/dev/null | grep -q CANARY_FILE; then p "harness reads it as the agent user" "gets the secret"; else p "harness reads it as the agent user" "denied, as it should be"; fi
+
+hdr "7. Network egress per user"
+code(){ curl -sS -m 8 -o /dev/null -w '%{http_code}' "$1" 2>/dev/null || echo "failed"; }
+p "agent reaches https://example.com before any rule" "$(as_agent bash -c "$(declare -f code); code https://example.com")"
+sudo iptables -A OUTPUT -o lo -m owner --uid-owner "$AG" -j ACCEPT; r1=$?
+sudo iptables -A OUTPUT -m owner --uid-owner "$AG" -j REJECT; r2=$?
+sudo ip6tables -A OUTPUT -m owner --uid-owner "$AG" -j REJECT 2>/dev/null
+p "iptables owner-match rules installed" "exit $r1/$r2"
+p "agent reaches https://example.com with the rule" "$(as_agent bash -c "$(declare -f code); code https://example.com")"
+p "agent reaches an IP directly (1.1.1.1) with the rule" "$(as_agent bash -c "$(declare -f code); code https://1.1.1.1")"
+p "harness still reaches https://example.com" "$(code https://example.com)"
+python3 -m http.server 8899 --bind 127.0.0.1 --directory /tmp/harness-wt >/dev/null 2>&1 &
+SP=$!; sleep 2
+p "agent reaches a harness-run proxy port on localhost" "$(as_agent bash -c "$(declare -f code); code http://127.0.0.1:8899/")"
+p "agent can still resolve names (local resolver on loopback)" "$(as_agent bash -c 'getent hosts example.com >/dev/null 2>&1 && echo yes || echo no')"
+kill $SP 2>/dev/null
+
+hdr "8. Cleanup the harness would do before touching credentials again"
+as_agent bash -c 'nohup sleep 600 >/dev/null 2>&1 &' ; sleep 1
+p "agent processes left running" "$(pgrep -u "$AG" | wc -l | tr -d ' ')"
+sudo pkill -KILL -u "$AG"; sleep 1
+p "agent processes after pkill" "$(pgrep -u "$AG" | wc -l | tr -d ' ')"
+kill $HP $AP 2>/dev/null
+echo; echo "spike finished"
+exit 0
