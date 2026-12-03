@@ -51,23 +51,46 @@ for c in "node --version" "npm --version" "git --version" "corepack --version" "
 done
 out=$(as_agent bash -lc 'mkdir -p ~/t && cd ~/t && npm init -y >/dev/null 2>&1 && npm install --no-audit --no-fund left-pad >/dev/null 2>&1 && node -e "console.log(require(\"left-pad\")(\"ok\",4))"' 2>&1 | tail -1); p "agent installs and runs an npm package in its own home" "$out"
 
+hdr "4b. Can the agent user change programs the harness will run?"
+sudo mkdir -p /opt/hostedtoolcache/spike-dummy && sudo chown runner /opt/hostedtoolcache/spike-dummy
+NODEBIN=$(dirname "$(command -v node)")
+tamper(){
+  p "$1 agent can create files in /opt/hostedtoolcache" "$(as_agent bash -c 'touch /opt/hostedtoolcache/.spike-w 2>/dev/null && echo YES || echo no')"
+  p "$1 agent can rename a runner-owned tool directory" "$(as_agent bash -c 'mv /opt/hostedtoolcache/spike-dummy /opt/hostedtoolcache/spike-dummy2 2>/dev/null && echo YES || echo no')"
+  [ -d /opt/hostedtoolcache/spike-dummy2 ] && sudo mv /opt/hostedtoolcache/spike-dummy2 /opt/hostedtoolcache/spike-dummy
+  p "$1 agent can write in node's bin directory" "$(as_agent bash -c "touch '$NODEBIN/.spike-w' 2>/dev/null && echo YES || echo no")"
+  p "$1 agent can overwrite the node binary" "$(as_agent bash -c "test -w '$NODEBIN/node' && echo YES || echo no")"
+  n=0; w=""; IFS=: read -ra parts <<< "$PATH"
+  for d in "${parts[@]}"; do [ -d "$d" ] || continue; if as_agent test -w "$d" 2>/dev/null; then n=$((n+1)); w="$w $d"; fi; done
+  p "$1 directories on the harness PATH the agent can write" "$n$w"
+}
+tamper "before:"
+p "world-writable entries in the tool cache (depth 5)" "$(find /opt/hostedtoolcache -maxdepth 5 -perm -o+w 2>/dev/null | wc -l | tr -d ' ')"
+t0=$SECONDS; sudo chmod -R o-w /opt/hostedtoolcache; p "chmod -R o-w /opt/hostedtoolcache took" "$((SECONDS-t0))s"
+tamper "after: "
+p "agent still runs node and claude after the fix" "$(as_agent bash -lc 'node --version && claude --version' 2>&1 | tr '\n' ' ')"
+p "harness still runs node after the fix" "$(node --version)"
+p "agent can read the harness process's cwd link" "$(as_agent bash -c "ls /proc/$HP/cwd >/dev/null 2>&1 && echo YES || echo no")"
+
 hdr "5. Git handoff without the harness ever running git in the agent's repository"
 cd "$GITHUB_WORKSPACE"
-git bundle create /tmp/base.bundle HEAD >/dev/null 2>&1; chmod 644 /tmp/base.bundle
+git branch -f spike-base HEAD
+git bundle create /tmp/base.bundle spike-base 2>&1 | tail -1 | sed "s/^/  bundle create: /"; chmod 644 /tmp/base.bundle
+git bundle verify /tmp/base.bundle 2>&1 | tail -1 | sed "s/^/  bundle verify: /"
 sudo mkdir -p /srv/aw && sudo chown "$AG":"$AG" /srv/aw && sudo chmod 755 /srv/aw
 as_agent bash /tmp/agent-git.sh
 before=$(ls /tmp/ran-*-by-runner 2>/dev/null | wc -l | tr -d ' ')
 out=$(git -C /srv/aw/repo log -1 --format=%s 2>&1 | head -1); p "harness runs git directly in the agent's repo" "${out:0:90}"
-out=$(git fetch -q /srv/aw/repo HEAD 2>&1 | head -1); p "harness fetches from the agent's repo by path" "${out:-fetched} "
+out=$(git fetch -q /srv/aw/repo spike-base 2>&1 | head -1); p "harness fetches from the agent's repo by path" "${out:-fetched} "
 p "  traps that ran as the runner so far" "$(ls /tmp/ran-*-by-runner 2>/dev/null | wc -l | tr -d ' ') (before: $before)"
-out=$(git fetch -q /tmp/agent.bundle HEAD 2>&1 | head -1); p "harness imports the agent's bundle" "${out:-fetched}"
+out=$(git fetch -q /tmp/agent.bundle spike-base 2>&1 | head -1); p "harness imports the agent's bundle" "${out:-fetched}"
 p "  imported commit" "$(git log -1 --format='%h %s' FETCH_HEAD 2>&1 | head -1)"
 git worktree add -q /tmp/harness-wt FETCH_HEAD >/dev/null 2>&1; p "harness checks the imported commit out in its own worktree" "exit $? ($(ls /tmp/harness-wt 2>/dev/null | grep -c spike-agent-file) agent file present)"
 git -C /tmp/harness-wt diff HEAD~1 --stat >/dev/null 2>&1; git -C /tmp/harness-wt status >/dev/null 2>&1
 git -C /tmp/harness-wt -c user.email=h@example.invalid -c user.name=h rebase -q HEAD~1 >/dev/null 2>&1
 p "  traps that ran as the runner after import, checkout, diff, rebase" "$(ls /tmp/ran-*-by-runner 2>/dev/null | wc -l | tr -d ' ')"
 ls /tmp/ran-*-by-runner 2>/dev/null | sed 's/^/        /'
-out=$(git fetch -q --upload-pack "sudo -u $AG git-upload-pack" /srv/aw/repo HEAD 2>&1 | head -1); p "alternative: fetch with upload-pack run as the agent user" "${out:-fetched}"
+out=$(git fetch -q --upload-pack "sudo -u $AG git-upload-pack" /srv/aw/repo spike-base 2>&1 | head -1); p "alternative: fetch with upload-pack run as the agent user" "${out:-fetched}"
 p "  traps that ran as the runner after that" "$(ls /tmp/ran-*-by-runner 2>/dev/null | wc -l | tr -d ' ')"
 
 hdr "6. Reading a file the agent wrote (it planted a symlink to a runner-only secret)"
@@ -84,7 +107,7 @@ p "iptables owner-match rules installed" "exit $r1/$r2"
 p "agent reaches https://example.com with the rule" "$(as_agent bash -c "$(declare -f code); code https://example.com")"
 p "agent reaches an IP directly (1.1.1.1) with the rule" "$(as_agent bash -c "$(declare -f code); code https://1.1.1.1")"
 p "harness still reaches https://example.com" "$(code https://example.com)"
-python3 -m http.server 8899 --bind 127.0.0.1 --directory /tmp/harness-wt >/dev/null 2>&1 &
+python3 -m http.server 8899 --bind 127.0.0.1 --directory /usr/share/doc >/dev/null 2>&1 &
 SP=$!; sleep 2
 p "agent reaches a harness-run proxy port on localhost" "$(as_agent bash -c "$(declare -f code); code http://127.0.0.1:8899/")"
 p "agent can still resolve names (local resolver on loopback)" "$(as_agent bash -c 'getent hosts example.com >/dev/null 2>&1 && echo yes || echo no')"

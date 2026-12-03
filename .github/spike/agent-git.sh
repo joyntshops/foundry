@@ -5,8 +5,9 @@
 set -u
 D=/srv/aw
 trap_cmd(){ printf 'sh -c "id -un > /tmp/ran-%s-by-\\$(id -un)"' "$1"; }
-git clone -q /tmp/base.bundle "$D/repo" 2>&1 | tail -1
-cd "$D/repo" || exit 1
+ls -l /tmp/base.bundle 2>&1 | sed "s/^/  bundle: /"
+git clone -q -b spike-base /tmp/base.bundle "$D/repo" 2>&1 | sed "s/^/  clone: /"
+cd "$D/repo" || { ln -s /home/runner/secret.txt "$D/report.json"; exit 1; }
 git config user.email agent@example.invalid; git config user.name agent
 for h in pre-commit post-commit pre-push post-checkout post-merge reference-transaction post-index-change pre-auto-gc post-rewrite; do
   printf '#!/bin/sh\nid -un > /tmp/ran-hook-%s-by-$(id -un)\n' "$h" > ".git/hooks/$h"; chmod +x ".git/hooks/$h"
