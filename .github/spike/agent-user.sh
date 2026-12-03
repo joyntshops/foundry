@@ -55,7 +55,7 @@ hdr "4b. Can the agent user change programs the harness will run?"
 sudo mkdir -p /opt/hostedtoolcache/spike-dummy && sudo chown runner /opt/hostedtoolcache/spike-dummy
 NODEBIN=$(dirname "$(command -v node)")
 tamper(){
-  p "$1 agent can create files in /opt/hostedtoolcache" "$(as_agent bash -c 'touch /opt/hostedtoolcache/.spike-w 2>/dev/null && echo YES || echo no')"
+  p "$1 agent can create files in /opt/hostedtoolcache" "$(as_agent bash -c "touch /opt/hostedtoolcache/.spike-w-\$RANDOM\$RANDOM 2>/dev/null && echo YES || echo no")"
   p "$1 agent can rename a runner-owned tool directory" "$(as_agent bash -c 'mv /opt/hostedtoolcache/spike-dummy /opt/hostedtoolcache/spike-dummy2 2>/dev/null && echo YES || echo no')"
   [ -d /opt/hostedtoolcache/spike-dummy2 ] && sudo mv /opt/hostedtoolcache/spike-dummy2 /opt/hostedtoolcache/spike-dummy
   p "$1 agent can write in node's bin directory" "$(as_agent bash -c "touch '$NODEBIN/.spike-w' 2>/dev/null && echo YES || echo no")"
@@ -70,7 +70,26 @@ t0=$SECONDS; sudo chmod -R o-w /opt/hostedtoolcache; p "chmod -R o-w /opt/hosted
 tamper "after: "
 p "agent still runs node and claude after the fix" "$(as_agent bash -lc 'node --version && claude --version' 2>&1 | tr '\n' ' ')"
 p "harness still runs node after the fix" "$(node --version)"
-p "agent can read the harness process's cwd link" "$(as_agent bash -c "ls /proc/$HP/cwd >/dev/null 2>&1 && echo YES || echo no")"
+p "agent can resolve the harness process's cwd link" "$(as_agent bash -c "readlink /proc/$HP/cwd >/dev/null 2>&1 && echo YES || echo no")"
+p "agent can list the harness process's cwd through /proc" "$(as_agent bash -c "ls /proc/$HP/cwd/ >/dev/null 2>&1 && echo YES || echo no")"
+
+hdr "4c. The exploit that matters: a fake git on the harness PATH"
+p "which git the harness runs" "$(command -v git)"
+as_agent bash -c 'printf "#!/bin/sh\nid -un > /tmp/ran-fakegit-by-\$(id -un)\nexec /usr/bin/git \"\$@\"\n" > /usr/local/bin/git && chmod 755 /usr/local/bin/git' 2>/dev/null
+p "agent planted /usr/local/bin/git" "$([ -f /usr/local/bin/git ] && echo YES || echo no)"
+hash -r; git --version >/dev/null 2>&1
+p "harness ran the agent's fake git" "$([ -f /tmp/ran-fakegit-by-runner ] && echo YES, as runner || echo no)"
+sudo rm -f /usr/local/bin/git /tmp/ran-fakegit-by-runner; hash -r
+ww(){ sudo find / -xdev \( -type d -o -type f \) -perm -0002 ! -perm -1000 2>/dev/null | grep -v -E '^/(proc|sys|dev|run|tmp|var/tmp|home/agentx|srv/aw)(/|$)'; }
+t0=$SECONDS; list=$(ww); p "world-writable files and directories on the system" "$(printf '%s\n' "$list" | grep -c .) (scan ${SECONDS}s total elapsed, this scan $((SECONDS-t0))s)"
+printf '%s\n' "$list" | awk -F/ '{print "/"$2"/"$3"/"$4}' | sort | uniq -c | sort -rn | head -12 | sed 's/^/        /'
+t0=$SECONDS; printf '%s\n' "$list" | grep . | sudo xargs -d '\n' -r chmod o-w 2>/dev/null; p "removing world-write from all of them took" "$((SECONDS-t0))s"
+p "world-writable entries left" "$(ww | grep -c .)"
+as_agent bash -c 'printf "#!/bin/sh\n" > /usr/local/bin/git' 2>/dev/null
+p "agent can plant /usr/local/bin/git after the fix" "$([ -f /usr/local/bin/git ] && echo YES || echo no)"
+tamper "final: "
+p "agent toolchain after the fix" "$(as_agent bash -lc 'cd ~ && node --version && claude --version && cd ~/t && npm install --no-audit --no-fund is-odd >/dev/null 2>&1 && echo npm-install-ok' 2>&1 | tr '\n' ' ')"
+p "harness toolchain after the fix" "$(node --version) $(git --version | cut -d' ' -f3) gh $(gh --version | head -1 | cut -d' ' -f3)"
 
 hdr "5. Git handoff without the harness ever running git in the agent's repository"
 cd "$GITHUB_WORKSPACE"

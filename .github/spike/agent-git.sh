@@ -4,6 +4,7 @@
 # hand a bundle back.
 set -u
 D=/srv/aw
+cd "$D" || exit 1
 trap_cmd(){ printf 'sh -c "id -un > /tmp/ran-%s-by-\\$(id -un)"' "$1"; }
 ls -l /tmp/base.bundle 2>&1 | sed "s/^/  bundle: /"
 git clone -q -b spike-base /tmp/base.bundle "$D/repo" 2>&1 | sed "s/^/  clone: /"
