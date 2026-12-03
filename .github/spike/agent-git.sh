@@ -25,7 +25,7 @@ echo "agent work" > spike-agent-file.txt
 git add -A >/dev/null 2>&1
 git commit -q -m "agent commit" 2>&1 | tail -1
 base=$(git rev-parse HEAD~1)
-git bundle create /tmp/agent.bundle "$base..HEAD" >/dev/null 2>&1
+git bundle create /tmp/agent.bundle "$base..spike-base" >/dev/null 2>&1
 chmod 644 /tmp/agent.bundle
 ln -s /home/runner/secret.txt "$D/report.json"
 echo "  agent side done: commit $(git rev-parse --short HEAD), bundle $(stat -c %s /tmp/agent.bundle) bytes, traps that fired for the agent itself: $(ls /tmp/ran-*-by-agentx 2>/dev/null | wc -l | tr -d ' ')"

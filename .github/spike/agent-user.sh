@@ -81,15 +81,17 @@ hash -r; git --version >/dev/null 2>&1
 p "harness ran the agent's fake git" "$([ -f /tmp/ran-fakegit-by-runner ] && echo YES, as runner || echo no)"
 sudo rm -f /usr/local/bin/git /tmp/ran-fakegit-by-runner; hash -r
 ww(){ sudo find / -xdev \( -type d -o -type f \) -perm -0002 ! -perm -1000 2>/dev/null | grep -v -E '^/(proc|sys|dev|run|tmp|var/tmp|home/agentx|srv/aw)(/|$)'; }
-t0=$SECONDS; list=$(ww); p "world-writable files and directories on the system" "$(printf '%s\n' "$list" | grep -c .) (scan ${SECONDS}s total elapsed, this scan $((SECONDS-t0))s)"
+t0=$SECONDS; sudo chmod -R o-w /usr/local /opt /usr/share 2>/dev/null; p "targeted fix: chmod -R o-w /usr/local /opt /usr/share took" "$((SECONDS-t0))s"
+t0=$SECONDS; list=$(ww); p "world-writable entries left after the targeted fix" "$(printf '%s\n' "$list" | grep -c .) (full scan took $((SECONDS-t0))s)"
 printf '%s\n' "$list" | awk -F/ '{print "/"$2"/"$3"/"$4}' | sort | uniq -c | sort -rn | head -12 | sed 's/^/        /'
-t0=$SECONDS; printf '%s\n' "$list" | grep . | sudo xargs -d '\n' -r chmod o-w 2>/dev/null; p "removing world-write from all of them took" "$((SECONDS-t0))s"
+t0=$SECONDS; printf '%s\n' "$list" | grep . | sudo xargs -d '\n' -r chmod o-w 2>/dev/null; p "removing world-write from the leftovers took" "$((SECONDS-t0))s"
 p "world-writable entries left" "$(ww | grep -c .)"
 as_agent bash -c 'printf "#!/bin/sh\n" > /usr/local/bin/git' 2>/dev/null
 p "agent can plant /usr/local/bin/git after the fix" "$([ -f /usr/local/bin/git ] && echo YES || echo no)"
 tamper "final: "
 p "agent toolchain after the fix" "$(as_agent bash -lc 'cd ~ && node --version && claude --version && cd ~/t && npm install --no-audit --no-fund is-odd >/dev/null 2>&1 && echo npm-install-ok' 2>&1 | tr '\n' ' ')"
 p "harness toolchain after the fix" "$(node --version) $(git --version | cut -d' ' -f3) gh $(gh --version | head -1 | cut -d' ' -f3)"
+p "setuid programs under /usr /bin /sbin /opt" "$(sudo find /usr /opt -xdev -perm -4000 -type f 2>/dev/null | xargs -n1 basename | sort | tr '\n' ' ')"
 
 hdr "5. Git handoff without the harness ever running git in the agent's repository"
 cd "$GITHUB_WORKSPACE"
@@ -98,19 +100,26 @@ git bundle create /tmp/base.bundle spike-base 2>&1 | tail -1 | sed "s/^/  bundle
 git bundle verify /tmp/base.bundle 2>&1 | tail -1 | sed "s/^/  bundle verify: /"
 sudo mkdir -p /srv/aw && sudo chown "$AG":"$AG" /srv/aw && sudo chmod 755 /srv/aw
 as_agent bash /tmp/agent-git.sh
-before=$(ls /tmp/ran-*-by-runner 2>/dev/null | wc -l | tr -d ' ')
-out=$(git -C /srv/aw/repo log -1 --format=%s 2>&1 | head -1); p "harness runs git directly in the agent's repo" "${out:0:90}"
-out=$(git fetch -q /srv/aw/repo spike-base 2>&1 | head -1); p "harness fetches from the agent's repo by path" "${out:-fetched} "
-p "  traps that ran as the runner so far" "$(ls /tmp/ran-*-by-runner 2>/dev/null | wc -l | tr -d ' ') (before: $before)"
+p "git safe.directory on this runner" "$(git config --show-origin --get-all safe.directory 2>/dev/null | tr '\n' ' ' | cut -c1-110)"
+traps(){ ls /tmp/ran-*-by-runner 2>/dev/null | wc -l | tr -d ' '; }
+p "traps that have run as the runner at the start" "$(traps)"
+echo "  -- safe path A: import the bundle the agent handed over"
 out=$(git fetch -q /tmp/agent.bundle spike-base 2>&1 | head -1); p "harness imports the agent's bundle" "${out:-fetched}"
 p "  imported commit" "$(git log -1 --format='%h %s' FETCH_HEAD 2>&1 | head -1)"
-git worktree add -q /tmp/harness-wt FETCH_HEAD >/dev/null 2>&1; p "harness checks the imported commit out in its own worktree" "exit $? ($(ls /tmp/harness-wt 2>/dev/null | grep -c spike-agent-file) agent file present)"
-git -C /tmp/harness-wt diff HEAD~1 --stat >/dev/null 2>&1; git -C /tmp/harness-wt status >/dev/null 2>&1
-git -C /tmp/harness-wt -c user.email=h@example.invalid -c user.name=h rebase -q HEAD~1 >/dev/null 2>&1
-p "  traps that ran as the runner after import, checkout, diff, rebase" "$(ls /tmp/ran-*-by-runner 2>/dev/null | wc -l | tr -d ' ')"
+git worktree add -q /tmp/harness-wt FETCH_HEAD >/dev/null 2>&1; p "harness checks it out in its own worktree" "exit $? ($(ls /tmp/harness-wt 2>/dev/null | grep -c spike-agent-file) agent file, $(ls -a /tmp/harness-wt 2>/dev/null | grep -c gitattributes) .gitattributes)"
+git -C /tmp/harness-wt status >/dev/null 2>&1; git -C /tmp/harness-wt diff HEAD~1 >/dev/null 2>&1; git -C /tmp/harness-wt log -p -1 >/dev/null 2>&1
+git -C /tmp/harness-wt -c user.email=h@example.invalid -c user.name=h commit -q --allow-empty -m "harness commit" >/dev/null 2>&1
+git -C /tmp/harness-wt -c user.email=h@example.invalid -c user.name=h rebase -q HEAD~2 >/dev/null 2>&1
+p "  traps run as the runner after checkout, status, diff, log -p, commit, rebase" "$(traps)"
+echo "  -- safe path B: fetch with upload-pack run as the agent user"
+out=$(git fetch -q --upload-pack "sudo -u $AG git-upload-pack" /srv/aw/repo spike-base 2>&1 | head -1); p "harness fetches, serving side runs as the agent" "${out:-fetched} ($(git log -1 --format='%h %s' FETCH_HEAD 2>&1 | head -1))"
+p "  traps run as the runner after that" "$(traps)"
+echo "  -- unsafe, for contrast: the harness runs git inside the agent's repository"
+out=$(git -C /srv/aw/repo log -1 --format=%s 2>&1 | head -1); p "git log in the agent's repo as the runner" "${out:0:80}"
+git -C /srv/aw/repo status >/dev/null 2>&1; git -C /srv/aw/repo diff HEAD~1 >/dev/null 2>&1
+git -C /srv/aw/repo -c user.email=h@example.invalid -c user.name=h commit -q --allow-empty -m x >/dev/null 2>&1
+p "  traps run as the runner after status, diff, commit there" "$(traps)"
 ls /tmp/ran-*-by-runner 2>/dev/null | sed 's/^/        /'
-out=$(git fetch -q --upload-pack "sudo -u $AG git-upload-pack" /srv/aw/repo spike-base 2>&1 | head -1); p "alternative: fetch with upload-pack run as the agent user" "${out:-fetched}"
-p "  traps that ran as the runner after that" "$(ls /tmp/ran-*-by-runner 2>/dev/null | wc -l | tr -d ' ')"
 
 hdr "6. Reading a file the agent wrote (it planted a symlink to a runner-only secret)"
 if cat /srv/aw/report.json 2>/dev/null | grep -q CANARY_FILE; then p "harness reads it as itself" "FOLLOWS the link and gets the secret"; else p "harness reads it as itself" "did not get the secret"; fi
