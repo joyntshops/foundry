@@ -184,6 +184,7 @@ import * as claim from './claim.js';
 import * as verify from './verify.js';
 import * as taskRecovery from './task-recovery.js';
 import { EventHandler, appendPRUpdate, buildPRBody } from './event-handler.js';
+import { formatPlanComments, PLAN_MARKER } from './plan-comment.js';
 
 // ── Helpers ──────────────────────────────────────────────────────────────
 
@@ -238,6 +239,13 @@ const ISSUE = { number: 42, title: 'Fix bug', body: 'Build it', labels: [] as Ar
 
 function cmd(command: 'go' | 'restart' | 'stop' | 'preview', task: TaskState | null, message?: string): FoundryEvent {
   return { type: 'command', issue: 42, task, command, message, commentId: 1, commentAuthor: 'alice', via: 'comment' };
+}
+
+/** Plan comments as Foundry posts them, one revision per entry. */
+function planComments(plans: string[], startId: number): Array<{ id: number; body: string; user: { login: string }; created_at: string }> {
+  return plans.flatMap((plan, r) => formatPlanComments(plan, { revision: r + 1 }).map((body, i) => ({
+    id: startId + r * 10 + i, body, user: { login: 'joynt-foundry[bot]' }, created_at: `2026-12-01T0${r}:00:0${i}Z`,
+  })));
 }
 
 // ── Tests ────────────────────────────────────────────────────────────────
@@ -342,9 +350,31 @@ describe('EventHandler', () => {
       expect(state.updateTaskStatus).toHaveBeenCalledWith('owner/repo', 42, 'agent-running', expect.objectContaining({ permission_mode: '--dangerously-skip-permissions' }));
     });
 
-    it('on a plan-review task: tells the agent to implement', async () => {
-      await handler.handleEvent(cmd('go', makeTask({ status: 'plan-review' }), 'Go ahead.'));
-      expect(mockWorkerSpawn.mock.calls.at(-1)![0].env.FOUNDRY_RESUME_CONTEXT).toContain('implement it now');
+    it('on a plan-review task with no message: approves, reads the plan back from the issue, implements in auto mode', async () => {
+      // A new job: nothing in the state store, so the plan can only come from GitHub.
+      vi.mocked(github.getComments).mockResolvedValueOnce(planComments(['1. Add the field\n2. Test it'], 1));
+      await handler.handleEvent(cmd('go', makeTask({ status: 'plan-review', last_agent_message: undefined })));
+      const ctx = mockWorkerSpawn.mock.calls.at(-1)![0].env.FOUNDRY_RESUME_CONTEXT;
+      expect(ctx).toContain('approved it');
+      expect(ctx).toContain('1. Add the field\n2. Test it');
+      expect(ctx).toContain('Implement this plan now');
+      expect(state.updateTaskStatus).toHaveBeenCalledWith('owner/repo', 42, 'agent-running', expect.objectContaining({ permission_mode: '--dangerously-skip-permissions' }));
+    });
+
+    it('on a plan-review task with a message: revises in plan mode, with the plan and the reply', async () => {
+      vi.mocked(github.getComments).mockResolvedValueOnce(planComments(['1. Old step'], 1));
+      await handler.handleEvent(cmd('go', makeTask({ status: 'plan-review' }), 'Use tabs instead.'));
+      const ctx = mockWorkerSpawn.mock.calls.at(-1)![0].env.FOUNDRY_RESUME_CONTEXT;
+      expect(ctx).toContain('1. Old step');
+      expect(ctx).toContain('Use tabs instead.');
+      expect(ctx).toContain('do not implement');
+      expect(state.updateTaskStatus).toHaveBeenCalledWith('owner/repo', 42, 'agent-running', expect.objectContaining({ permission_mode: '--permission-mode plan' }));
+    });
+
+    it('on a plan-review task whose plan cannot be read: still relaunches and says where the plan is', async () => {
+      vi.mocked(github.getComments).mockResolvedValueOnce([]);
+      await handler.handleEvent(cmd('go', makeTask({ status: 'plan-review' })));
+      expect(mockWorkerSpawn.mock.calls.at(-1)![0].env.FOUNDRY_RESUME_CONTEXT).toContain('could not read your plan back');
     });
 
     it('on a failed task: resumes from the branch and points at the thread', async () => {
@@ -656,6 +686,33 @@ describe('EventHandler', () => {
       expect(worktree.preserveWork).toHaveBeenCalledWith(expect.anything(), task, expect.any(String), 'waiting for input');
       const call = vi.mocked(statusComment.updateStatusComment).mock.calls.at(-1)![2];
       expect(call.message).toMatch(/Work so far is on `feature\/42-fix/);
+    });
+
+    it('plan-completed posts the whole plan on the issue, even when a PR is open', async () => {
+      const task = makeTask({ pr_number: 5, pr_url: 'https://github.com/owner/repo/pull/5' });
+      await handler.handleEvent({ type: 'agent_completed', task, outcome: {
+        type: 'plan-completed', session_id: 's', final_message: '1. Do A\n2. Do B', ask_user_questions: null,
+        report: { status: 'plan_ready', summary: 'Two steps.', plan: '1. Do A\n2. Do B' },
+      } });
+      const posted = vi.mocked(github.addComment).mock.calls.map(c => c[2]).filter(b => b.includes(PLAN_MARKER));
+      expect(posted).toHaveLength(1);
+      expect(posted[0]).toContain('1. Do A\n2. Do B');
+      expect(github.commentOnPR).not.toHaveBeenCalled();
+      expect(github.updateComment).not.toHaveBeenCalled();
+    });
+
+    it('a revised plan is posted as revision 2 and the earlier plan is marked superseded', async () => {
+      const earlier = planComments(['1. Old'], 100);
+      vi.mocked(github.getComments)
+        .mockResolvedValueOnce(earlier)
+        .mockResolvedValueOnce([...earlier, ...planComments(['1. Old', '1. New'], 100).slice(1)]);
+      await handler.handleEvent({ type: 'agent_completed', task: makeTask(), outcome: {
+        type: 'plan-completed', session_id: 's', final_message: '1. New', ask_user_questions: null,
+      } });
+      const posted = vi.mocked(github.addComment).mock.calls.map(c => c[2]).filter(b => b.includes(PLAN_MARKER));
+      expect(posted).toHaveLength(1);
+      expect(posted[0]).toContain('(revision 2)');
+      expect(github.updateComment).toHaveBeenCalledWith('owner/repo', 100, expect.stringContaining('Superseded** by [revision 2](https://github.com/owner/repo/issues/42#issuecomment-110)'));
     });
 
     it('plan-completed pushes the branch', async () => {

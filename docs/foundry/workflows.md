@@ -43,7 +43,7 @@ Foundry owns the `state:*` labels: exactly one is on a tracked issue at a time, 
 |---|---|
 | `state:in-progress` | Agent running |
 | `state:waiting-for-input` | Agent asked a question; answer with `@foundry go <answer>` |
-| `state:plan-review` | Agent posted a plan; approve with `@foundry go` |
+| `state:plan-review` | Agent posted a plan on the issue; approve with `@foundry go` and no message |
 | `state:ready-for-human-review` | PR is open |
 | `state:failed` | Something went wrong; see the issue comments; `@foundry go` continues |
 | `state:done` | PR merged, task complete |
@@ -52,7 +52,7 @@ The labels humans set are *settings*, read when the agent is launched:
 
 | Label | Effect |
 |---|---|
-| `mode:plan` | The first run produces a plan for approval instead of code. Approve with `@foundry go`, revise with `@foundry go <feedback>`. |
+| `mode:plan` | The first run produces a plan for approval instead of code. Approve with `@foundry go`, revise with `@foundry go <feedback>`. See [Reviewing a plan](#reviewing-a-plan). |
 | `mode:auto` | Full permissions; the default when no mode label is present. |
 | `mode:default` | The agent's own step-by-step permission mode. Under the Action nobody is there to answer its prompts, so this is only useful with a backend that does not prompt. |
 | `agent:*` | Selects a backend via `agent_label_map`. |
@@ -96,6 +96,15 @@ Two ways:
 2. **`@foundry go <feedback>` on the issue.** Explicit, not bounded.
 
 Either way the agent is relaunched on its branch with the whole thread and continues from its earlier commits.
+
+## Reviewing a plan
+
+With `mode:plan`, the agent's first run posts its plan on the issue as **Plan for Review** instead of writing code. The comment holds the whole plan; a long one is collapsed under the agent's summary, and one too long for a single GitHub comment continues over several comments marked *part 1 of 3* and so on.
+
+- **Approve** with `@foundry go` and nothing else. The agent is launched with the plan you approved, read back from the comment, and implements it.
+- **Revise** with `@foundry go <feedback>`. Any text after `go` makes it a revision, even "looks good": the agent is launched in plan mode with its plan and your feedback, and can only produce a new plan. The new one is posted as *revision 2*, and the earlier comment is marked superseded with a link to it, so one plan is current at a time.
+
+What you approve is what is implemented: the plan reaches the agent from the comment, not from the agent's memory of it.
 
 ## Changing the task mid-way
 

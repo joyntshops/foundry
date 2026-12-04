@@ -99,6 +99,40 @@ describe('determineOutcome', () => {
     expect(o.final_message).toBe('1. A\n2. B');
   });
 
+  const toolUse = (name: string, input: object, parent: string | null = null) => ({
+    type: 'assistant', parent_tool_use_id: parent, message: { role: 'assistant', content: [{ type: 'tool_use', name, input }] },
+  });
+  const pointer = { status: 'plan_ready', summary: 'Six steps.', plan: 'See /home/runner/.claude/plans/p.md (full plan). Summary: six steps.' };
+
+  it('a plan written to a plan file is posted from the file, not the pointer in the report', () => {
+    const planFile = path.join(dir, '.claude', 'plans', 'p.md');
+    fs.mkdirSync(path.dirname(planFile), { recursive: true });
+    fs.writeFileSync(planFile, '# Plan\n1. A\n2. B (edited)\n');
+    writeLog([init,
+      toolUse('Write', { file_path: planFile, content: '# Plan\n1. A\n2. B\n' }),
+      toolUse('Edit', { file_path: planFile, old_string: 'B', new_string: 'B (edited)' }),
+      result({ structured_output: { ...pointer, plan: `See ${planFile} (full plan). Summary: six steps.` } })]);
+    const o = determineOutcome(log, repo, 'base', { permissionMode: '--permission-mode plan' });
+    expect(o.type).toBe('plan-completed');
+    expect(o.final_message).toBe('# Plan\n1. A\n2. B (edited)\n');
+  });
+
+  it('falls back to the plan given to ExitPlanMode when the plan file is not on this machine', () => {
+    writeLog([init,
+      toolUse('Write', { file_path: '/nowhere/.claude/plans/p.md', content: '1. Draft' }),
+      toolUse('ExitPlanMode', { plan: '1. Final A\n2. Final B' }),
+      result({ structured_output: pointer })]);
+    expect(determineOutcome(log, repo, 'base').final_message).toBe('1. Final A\n2. Final B');
+  });
+
+  it('ignores plan files a subagent wrote and writes outside a plans directory', () => {
+    writeLog([init,
+      toolUse('ExitPlanMode', { plan: 'subagent plan' }, 'tool-1'),
+      toolUse('Write', { file_path: path.join(dir, 'notes.md'), content: 'not a plan' }),
+      result({ structured_output: { status: 'plan_ready', summary: 'S', plan: '1. The report plan' } })]);
+    expect(determineOutcome(log, repo, 'base').final_message).toBe('1. The report plan');
+  });
+
   it('in plan mode, done means the plan is done; no commits are expected', () => {
     writeLog([init, result({ structured_output: { status: 'done', summary: 'The plan: do A then B.' } })]);
     const o = determineOutcome(log, repo, 'base', { permissionMode: '--permission-mode plan' });

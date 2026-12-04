@@ -29,6 +29,7 @@ import { resolveBackend, resolveBackendForIssue } from '../backends/index.js';
 import * as preview from './preview.js';
 import * as statusComment from './status-comment.js';
 import { issueNumberFromBranch, recoverTask } from './task-recovery.js';
+import * as planComment from './plan-comment.js';
 import type { PullRequestInfo } from './github.js';
 import type { FoundryConfig, TaskState, AgentLaunchParams, AgentOutcome, GitHubIssue } from '../types.js';
 import type {
@@ -75,7 +76,19 @@ export type ResumeKind = 'answer' | 'plan' | 'review' | 'go';
  * What a relaunched agent is told about why it is being launched again. Goes
  * in FOUNDRY_RESUME_CONTEXT; the Claude preset's prompt includes it.
  */
-export function buildResumeContext(task: TaskState, humanText: string, kind: ResumeKind): string {
+export interface PlanResume {
+  /** The current plan as read back from the issue; null when none could be read. */
+  plan: planComment.CurrentPlan | null;
+  /** `@foundry go` with no message: the plan is approved. With one: revise it. */
+  approved: boolean;
+}
+
+/** Permission modes Foundry launches with (`{permission_mode}` in a backend command). */
+export const AUTO_MODE = '--dangerously-skip-permissions';
+export const PLAN_MODE = '--permission-mode plan';
+
+export function buildResumeContext(task: TaskState, humanText: string, kind: ResumeKind, planResume?: PlanResume): string {
+  if (kind === 'plan' && planResume) return buildPlanResumeContext(task, humanText, planResume);
   const lastReport = task.last_agent_message ? ` Your last report: "${task.last_agent_message}".` : '';
   const prNote = task.pr_url ? ` Your pull request ${task.pr_url} is open; commits you add to the branch update it.` : '';
   const intro = {
@@ -99,6 +112,49 @@ export function buildResumeContext(task: TaskState, humanText: string, kind: Res
     text,
     '',
     outro,
+  ].join('\n');
+}
+
+/**
+ * After a plan review. The plan is read back from the issue's plan comments,
+ * because nothing else of it survives the job that wrote it; it is given in
+ * full either way. Approval says implement it; a reply says revise it, and the
+ * relaunch is in plan mode so revising is all the agent can do.
+ */
+function buildPlanResumeContext(task: TaskState, humanText: string, r: PlanResume): string {
+  const issueUrl = `https://github.com/${task.repo}/issues/${task.issue}`;
+  const planBlock = r.plan
+    ? [
+        `--- BEGIN PLAN (revision ${r.plan.revision}) ---`,
+        r.plan.text,
+        '--- END PLAN ---',
+        ...(r.plan.complete ? [] : ['', `Part of this plan could not be read back; the plan comments on ${issueUrl} have the rest.`]),
+      ]
+    : [`Foundry could not read your plan back from the issue. The plan comments on ${issueUrl} hold it.`];
+  const head = `RESUMING issue #${task.issue} on branch ${task.branch}. The branch already holds your earlier commits; continue from its current state, do not start over.`;
+  if (r.approved) {
+    return [
+      head,
+      '',
+      'You posted a plan for this issue and the human approved it with `@foundry go`. This is the plan they approved:',
+      '',
+      ...planBlock,
+      '',
+      'Implement this plan now. Where the code shows a step cannot be done as written, do the closest thing that meets the issue and list the difference under `assumptions`.',
+    ].join('\n');
+  }
+  return [
+    head,
+    '',
+    'You posted a plan for this issue and the human asked for changes. This is the plan you posted:',
+    '',
+    ...planBlock,
+    '',
+    'Their reply:',
+    '',
+    humanText.trim(),
+    '',
+    'Revise the plan to address the reply. You are in plan mode: do not implement. Report plan_ready with the whole revised plan in `plan`; it replaces the one above.',
   ].join('\n');
 }
 
@@ -157,21 +213,6 @@ function resolvePermissionMode(issueLabels: string[], config: FoundryConfig): st
 
 function getWorker(_config: FoundryConfig): Worker {
   return resolveWorker('subprocess');
-}
-
-async function postToConversationTarget(config: FoundryConfig, task: TaskState, body: string): Promise<void> {
-  if (task.pr_number) {
-    await github.commentOnPR(config.repo, task.pr_number, body);
-  } else if (task.pr_url) {
-    const prNumber = github.extractPRNumber(task.pr_url);
-    if (prNumber) {
-      await github.commentOnPR(config.repo, prNumber, body);
-    } else {
-      await github.addComment(config.repo, task.issue, body);
-    }
-  } else {
-    await github.addComment(config.repo, task.issue, body);
-  }
 }
 
 async function triggerPreviewUp(config: FoundryConfig, task: TaskState): Promise<void> {
@@ -654,7 +695,23 @@ export class EventHandler {
       task.status === 'plan-review' ? 'plan' :
       'go';
 
-    await this.relaunch(task, message, kind);
+    if (kind === 'plan') {
+      // Approve or revise is decided by whether the command carries a
+      // message, never by what the message says.
+      const approved = message.trim() === '';
+      let plan: planComment.CurrentPlan | null = null;
+      try {
+        plan = planComment.currentPlan(await github.getComments(config.repo, task.issue));
+      } catch (err) {
+        log.warn(`Could not read the plan back from #${task.issue}: ${err}`);
+      }
+      await this.relaunch(task, message, kind, {
+        permissionMode: approved ? AUTO_MODE : PLAN_MODE,
+        planResume: { plan, approved },
+      });
+    } else {
+      await this.relaunch(task, message, kind);
+    }
 
     const fresh = state.getAllTasks(config.repo).find(t => t.issue === task.issue) ?? { ...task, status: 'agent-running' as const };
     await statusComment.updateStatusComment(config.repo, task.issue, {
@@ -1265,20 +1322,21 @@ export class EventHandler {
 
     preserveWork(this.config, task, this.repoDir, 'plan review');
 
-    // Post the plan-review comment separately — it has its own marker.
-    const planComment = [
-      '<!-- foundry-plan-review -->',
-      '**Foundry Agent — Plan for Review**',
-      '',
-      outcome.final_message ?? 'No plan content captured.',
-      '',
-      '---',
-      'Comment `@foundry go` to approve the plan, or `@foundry go <feedback>` to have it revised.',
-      '',
-      'Or: `@foundry restart` · `@foundry stop`',
-    ].join('\n');
-
-    await postToConversationTarget(config, task, planComment);
+    // The plan goes on the issue in full: it is the plan's only copy once
+    // this job ends, and the next launch reads it back from there.
+    let earlier: planComment.PlanCommentInfo[] = [];
+    try {
+      earlier = planComment.parsePlanComments(await github.getComments(config.repo, task.issue));
+    } catch (err) {
+      log.warn(`Could not read earlier plan comments on #${task.issue}: ${err}`);
+    }
+    const revision = planComment.nextRevision(earlier);
+    const plan = outcome.final_message?.trim() ? outcome.final_message : 'No plan content captured.';
+    const summary = outcome.report?.summary;
+    for (const body of planComment.formatPlanComments(plan, { revision, summary })) {
+      await github.addComment(config.repo, task.issue, body);
+    }
+    await this.supersedeEarlierPlans(task, earlier, revision);
 
     await setStateLabel(config, task.issue, 'plan_review');
 
@@ -1290,11 +1348,31 @@ export class EventHandler {
     const planTask = state.getAllTasks(config.repo).find(t => t.issue === task.issue) ?? { ...task, status: 'plan-review' as const };
     await statusComment.updateStatusComment(config.repo, task.issue, {
       task: planTask,
-      message: 'Plan ready for review. `@foundry go` approves it; `@foundry go <feedback>` revises it.',
-      historyEntry: 'Plan completed, awaiting review',
+      message: `Plan ready for review${revision > 1 ? ` (revision ${revision})` : ''}. \`@foundry go\` with no message approves it; \`@foundry go <feedback>\` revises it.`,
+      historyEntry: revision > 1 ? `Plan revision ${revision} posted, awaiting review` : 'Plan completed, awaiting review',
     });
 
     log.success(`Plan posted for #${task.issue}. Awaiting human review.`);
+  }
+
+  /** Mark every earlier plan comment superseded by `revision`, linking to its first part. */
+  private async supersedeEarlierPlans(task: TaskState, earlier: planComment.PlanCommentInfo[], revision: number): Promise<void> {
+    const live = earlier.filter(p => !p.superseded);
+    if (live.length === 0) return;
+    const config = this.config;
+    let link: string | undefined;
+    try {
+      const first = planComment.parsePlanComments(await github.getComments(config.repo, task.issue))
+        .find(p => p.revision === revision && p.part === 1);
+      if (first) link = `https://github.com/${config.repo}/issues/${task.issue}#issuecomment-${first.id}`;
+    } catch {}
+    for (const p of live) {
+      try {
+        await github.updateComment(config.repo, p.id, planComment.markSuperseded(p.body, revision, link));
+      } catch (err) {
+        log.warn(`Could not mark plan comment ${p.id} on #${task.issue} superseded: ${err}`);
+      }
+    }
   }
 
   // ── Relaunch ─────────────────────────────────────────────────────────
@@ -1306,8 +1384,14 @@ export class EventHandler {
    * launched goes in FOUNDRY_RESUME_CONTEXT. Always in auto mode: a plan has
    * been approved or a human has asked for work.
    */
-  private async relaunch(task: TaskState, humanText: string, kind: ResumeKind): Promise<void> {
+  private async relaunch(
+    task: TaskState,
+    humanText: string,
+    kind: ResumeKind,
+    opts: { permissionMode?: string; planResume?: PlanResume } = {},
+  ): Promise<void> {
     const config = this.config;
+    const permissionMode = opts.permissionMode ?? AUTO_MODE;
     ensureWorktree(this.config, task, this.repoDir);
     // Where the branch stands before the agent touches it; completion
     // compares against it to tell a round that added nothing.
@@ -1333,7 +1417,7 @@ export class EventHandler {
       labels: [],
       log_dir: logDir,
       state_dir: stateDir,
-      permission_mode: '--dangerously-skip-permissions',
+      permission_mode: permissionMode,
     };
 
     const command = backend.resolveCommand(launchParams);
@@ -1343,15 +1427,15 @@ export class EventHandler {
       cwd: task.worktree,
       command,
       env: await this.launchEnv(this.briefFor(task), backend.resolveEnv(launchParams), {
-        FOUNDRY_RESUME_CONTEXT: buildResumeContext(task, humanText, kind),
+        FOUNDRY_RESUME_CONTEXT: buildResumeContext(task, humanText, kind, opts.planResume),
       }),
     });
 
     state.updateTaskStatus(config.repo, task.issue, 'agent-running', {
-      permission_mode: '--dangerously-skip-permissions',
+      permission_mode: permissionMode,
       round_start_sha: roundStartSha,
     });
-    log.success(`Relaunched agent for #${task.issue} in ${task.tmux_session} (${kind})`);
+    log.success(`Relaunched agent for #${task.issue} in ${task.tmux_session} (${kind}${permissionMode === PLAN_MODE ? ', plan mode' : ''})`);
   }
 
   /** A review requested changes: relaunch with the review, within the input-round cap. */

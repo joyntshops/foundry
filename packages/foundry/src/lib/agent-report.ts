@@ -94,7 +94,7 @@ export const AGENT_REPORT_SCHEMA = {
     },
     plan: {
       type: 'string',
-      description: 'Required when status is plan_ready. The full plan in Markdown.',
+      description: 'Required when status is plan_ready. The whole plan as Markdown, every step, exactly as a reviewer should read it: it is posted on the issue for a human to approve, and no file you wrote survives the run. Never a path to a file or a reference to one.',
     },
   },
   required: ['status', 'summary'],

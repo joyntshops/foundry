@@ -32,7 +32,7 @@ Two habits pay off:
 
 ## Before the run
 
-- **`mode:plan`** on the issue makes the first run produce a plan instead of code. Approve it with `@foundry go`, revise it with `@foundry go <feedback>`. Use it for anything that touches more than one part of the system.
+- **`mode:plan`** on the issue makes the first run post its whole plan on the issue instead of writing code. Approve it with `@foundry go` and no message; the agent then implements that plan. Revise it with `@foundry go <feedback>`; the revision replaces the earlier plan. Use it for anything that touches more than one part of the system. [Reviewing a plan](workflows.md#reviewing-a-plan) has the details.
 - **`agent:*` labels** pick a backend when the repo maps them, for example a cheaper model for a mechanical change.
 - **Model.** The default is set in `.joynt-foundry.yml`. The status comment shows what each run cost, so the choice can be revisited with numbers.
 

@@ -21,6 +21,7 @@ packages/foundry/src/
   lib/completion.ts          exited agent → AgentCompletedEvent
   lib/agent-report.ts        the typed agent report: schema, validation, file transport, launch env
   lib/agent-output.ts        outcome = facts (run error, commits) + the report's status; no prose matching
+  lib/plan-comment.ts        plan-review comments: the whole plan (collapsed, split, revisions, superseded); read back on approval
   lib/preview.ts             preview up/down; url_template always wins over command output; the PR comment carries the expiry
   lib/preview-reaper.ts      schedule trigger: tear down previews past preview.ttl_hours
   lib/run-command.ts         async shell runner for verify and preview commands; never block the event loop with execSync

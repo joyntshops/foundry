@@ -83,6 +83,7 @@ export const AGENT_BRIEF = [
   'Change only what the issue needs. Follow the conventions already in the repository.',
   'Commit as you go with clear messages. Never push, open pull requests, or change labels; Foundry does that.',
   'If `.joynt-foundry.yml` lists verify commands, run them before reporting done and fix what they find.',
+  'When you report plan_ready, put the whole plan in `plan`, not a summary and not a file path: files outside the repository are gone when the run ends.',
   'End by reporting your outcome truthfully with the required schema: done, needs_input, plan_ready, or blocked.',
 ].join(' ');
 
