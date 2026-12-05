@@ -57,7 +57,7 @@ Rules that follow from this:
 
 - **Comments are context, never triggers.** Every comment on the issue from someone with write access reaches the agent at its next launch, in order; comments from anyone else are left out unless the repository quotes them as background. A plain comment starts nothing. Put clarifications in comments or the issue body, then `go`.
 - **Labels are status and settings, never commands.** `state:*` labels are Foundry's record of where the task is; only Foundry sets them, and adding one by hand does nothing. `mode:*` and `agent:*` are settings read at launch.
-- **Plan approval is `go`.** On `state:plan-review`, `@foundry go` approves the plan as posted; `@foundry go <feedback>` revises it. There is no separate approve command.
+- **Plan approval is `go` with no message.** On `state:plan-review`, a bare `@foundry go` approves the plan as posted, and the agent implements exactly that plan. Any text after `go`, even "looks good", makes it a revision: `@foundry go <feedback>` has the plan rewritten, and the new revision supersedes the old. Read the whole plan comment before approving.
 - **Questions are answered with `go`.** On `state:waiting-for-input`, `@foundry go <answer>`.
 - **A human runs the commands.** The session drafts the exact comment text, ready to paste, and says which issue it goes on and why; the human posts it. Foundry acts only on comments from people with write access. Do not post `@foundry` commands yourself unless the human explicitly asks you to post that specific comment.
 - Commands on a pull request are ignored, except `@foundry preview`. Feedback on a pull request goes through a review that requests changes, or `@foundry go <feedback>` on the issue.

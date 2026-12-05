@@ -11,6 +11,10 @@ Everything below was hit on real runs.
 5. `.joynt-foundry.yml` must exist at the repo root on that branch.
 6. Comments on the **PR** are ignored; comment on the issue.
 
+## The plan comment points at a file under `/home/runner/.claude/plans/`
+
+Older versions of Foundry posted whatever the agent put in its report's `plan` field. Claude Code in plan mode writes the plan to a file on the runner, and could report only a pointer to that file and a summary; the runner is gone when the job ends, so the plan could not be read, and the next launch was not given it either. Current versions read the plan file during the job and post the whole plan, and an approval hands that plan back to the agent. A workflow on `joyntshops/foundry@v0` picks the fix up with no change.
+
 ## I added `state:ready` (or another label) and nothing happened
 
 Labels are status, not commands. Only Foundry sets `state:*`. Comment `@foundry go`.

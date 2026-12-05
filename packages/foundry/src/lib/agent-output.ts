@@ -94,6 +94,54 @@ export function extractFinalAssistantMessage(events: StreamEvent[]): string | nu
   return lastAssistantText;
 }
 
+/** A plan file Claude Code writes in plan mode: `<config dir>/plans/<name>.md`. */
+export function isPlanFilePath(p: string): boolean {
+  return /[\\/]\.claude[\\/]plans[\\/][^\\/]+\.md$/.test(p);
+}
+
+/**
+ * The plan the agent wrote in plan mode, from the transcript rather than its
+ * prose. Claude Code writes the plan to a file under its plans directory and
+ * may then report only a pointer to that file; the file is on the runner and
+ * is gone when the job ends, so Foundry reads it now. In order: the plan file
+ * the main conversation last wrote or edited, read from disk; the plan given
+ * to ExitPlanMode; the content of the last Write to a plan file. Null when the
+ * transcript shows no plan, which is the case for every backend that is not
+ * Claude Code.
+ */
+export function extractPlanFromTranscript(events: StreamEvent[]): string | null {
+  let planPath: string | null = null;
+  let exitPlan: string | null = null;
+  let written: string | null = null;
+  for (const event of events) {
+    if (event.parent_tool_use_id) continue;
+    if (event.type !== 'assistant') continue;
+    for (const c of event.message?.content ?? []) {
+      if (c.type !== 'tool_use') continue;
+      const input = c.input ?? {};
+      if (c.name === 'ExitPlanMode' && typeof input.plan === 'string' && input.plan.trim() !== '') {
+        exitPlan = input.plan;
+      }
+      if ((c.name === 'Write' || c.name === 'Edit' || c.name === 'MultiEdit')
+          && typeof input.file_path === 'string' && isPlanFilePath(input.file_path)) {
+        planPath = input.file_path;
+        if (c.name === 'Write' && typeof input.content === 'string' && input.content.trim() !== '') {
+          written = input.content;
+        }
+      }
+    }
+  }
+  if (planPath) {
+    try {
+      const text = fs.readFileSync(planPath, 'utf-8');
+      if (text.trim() !== '') return text;
+    } catch {
+      // Not on this machine (a log read elsewhere); fall through.
+    }
+  }
+  return exitPlan ?? written;
+}
+
 /** Cost and size of the run, as the agent CLI reports them on its result event. */
 export function extractUsage(result: StreamEvent): { cost_usd?: number; turns?: number; duration_ms?: number } | undefined {
   const u: { cost_usd?: number; turns?: number; duration_ms?: number } = {};
@@ -161,6 +209,7 @@ export function determineOutcome(
   const finalMessage = extractFinalAssistantMessage(events);
   const result = findResultEvent(events);
   const usage = result ? extractUsage(result) : undefined;
+  const transcriptPlan = extractPlanFromTranscript(events);
 
   const fail = (reason: string, report: AgentReport | null = null): AgentOutcome => ({
     type: 'errored',
@@ -220,12 +269,12 @@ export function determineOutcome(
       return { ...base, type: 'blocked', final_message: report.summary, ask_user_questions: null, reason: report.summary };
 
     case 'plan_ready':
-      return { ...base, type: 'plan-completed', final_message: report.plan ?? report.summary, ask_user_questions: null };
+      return { ...base, type: 'plan-completed', final_message: transcriptPlan ?? report.plan ?? report.summary, ask_user_questions: null };
 
     case 'done':
       // In plan mode nothing can have been implemented; "done" means the plan is done.
       if (planMode) {
-        return { ...base, type: 'plan-completed', final_message: report.plan ?? report.summary, ask_user_questions: null };
+        return { ...base, type: 'plan-completed', final_message: transcriptPlan ?? report.plan ?? report.summary, ask_user_questions: null };
       }
       if (!hasCommitsBeyondBase(worktreePath, baseBranch)) {
         return fail('The agent reported the task done, but the branch has no commits beyond its base.', report);
