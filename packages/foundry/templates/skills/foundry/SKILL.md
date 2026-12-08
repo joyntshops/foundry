@@ -36,7 +36,7 @@ Sizing:
 
 - **Too big for one run** (many areas, a migration plus its callers, more than one reviewable idea): split it into issues that each leave the repository working, link them, and state the order. A tracking issue that lists them is fine; it is never itself given `@foundry go`.
 - **Use `mode:plan`** (a label, set before `go`) when the issue touches more than one part of the system, when the approach is not settled, or when a wrong approach would be expensive. The first run then posts a plan for approval instead of code.
-- **Use an `agent:*` label** only when the repository maps one (`agent_label_map` in `.joynt-foundry.yml`, and `docs/foundry.md`), for example a cheaper backend for a mechanical change.
+- **Use an `agent:*` label** only when the repository maps one (`agent_label_map` in `.joynt-foundry.yml`, and `docs/foundry.md`), for example a cheaper model for a mechanical change.
 - Resolve contradictions before `go`. Given two instructions that cannot both hold, the agent picks one.
 
 Never put credentials, tokens, customer data or anything private into an issue; issue text is read by the agent and may be public.

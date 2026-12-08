@@ -72,7 +72,7 @@ It needs org-owner rights. Without them, prove the App with a no-op dispatch (`-
 
 ## `The agent finished without submitting a report`
 
-Foundry decides what happens next from a typed report, never from the agent's prose, and fails closed without one. A custom backend `command` written before v0.1.36 lacks it. Either switch to `preset: claude-code`, or add `--json-schema "$FOUNDRY_REPORT_SCHEMA"` to a Claude Code command, or have another agent run `foundry report` before exiting. See [The agent report](agent-backends.md#the-agent-report).
+Foundry decides what happens next from a typed report, never from the agent's prose, and fails closed without one. A custom `command` written before v0.1.36 lacks it. Either switch to `preset: claude-code`, or add `--json-schema "$FOUNDRY_REPORT_SCHEMA"` to your command. See [The agent report](claude-code.md#the-agent-report).
 
 ## `The agent reported the task done, but the branch has no commits`
 

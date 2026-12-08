@@ -66,33 +66,32 @@ tag_prefix: "v"
 # ── GitHub API client ─────────────────────────────────────────────────
 github_backend: "octokit"      # or "gh-cli"; env FOUNDRY_GITHUB_BACKEND overrides
 
-# ── Agent backends ────────────────────────────────────────────────────
+# ── The agent: Claude Code ────────────────────────────────────────────
+# Each entry is a Claude Code configuration, usually one per model.
 default_agent_backend: "claude-code"
 
 agent_backends:
   claude-code:
     type: command
-    preset: claude-code      # Foundry's maintained Claude Code command; see Agent Backends
+    preset: claude-code      # Foundry's maintained Claude Code command; see docs/foundry/claude-code.md
     env:
       ANTHROPIC_MODEL: opus  # Claude Code alias for the newest Opus. Without this the
                              # preset runs whatever model the account defaults to.
-    # To customise, replace `preset` with your own `command`. It must end the run
-    # with a report: pass --json-schema "$FOUNDRY_REPORT_SCHEMA" (Claude Code) or
-    # have the agent run `foundry report`. Take the issue title from
-    # "$FOUNDRY_ISSUE_TITLE", never from an interpolated {title} outside double quotes.
+    # To customise the Claude Code invocation, replace `preset` with your own
+    # `command`. It must still pass --json-schema "$FOUNDRY_REPORT_SCHEMA". Take the
+    # issue title from "$FOUNDRY_ISSUE_TITLE", never from an interpolated {title}
+    # outside double quotes.
 
-  # Any CLI works. Examples:
-  # aider:
+  # claude-code-sonnet:
   #   type: command
-  #   command: aider --yes --message "Implement issue #{issue_number}: $FOUNDRY_ISSUE_TITLE. See {issue_url}. When you stop, run: foundry report --status done|needs_input|blocked --summary '...'" 2>&1 | tee {log_dir}/agent.log
+  #   preset: claude-code
   #   env:
-  #     AIDER_MODEL: "claude-sonnet-5"
+  #     ANTHROPIC_MODEL: sonnet
 
-# Route issues to a backend by label. Foundry creates these labels when 2+ are listed.
+# Pick a configuration per issue by label. Foundry creates these labels when 2+ are listed.
 agent_label_map:
   "agent:claude": "claude-code"
-  # "agent:sonnet": "claude-code-sonnet"   # a second claude-code backend with ANTHROPIC_MODEL: sonnet
-  # "agent:aider": "aider"
+  # "agent:sonnet": "claude-code-sonnet"
 
 # ── Preview environments (optional) ───────────────────────────────────
 # Foundry orchestrates; a command or workflow you own does the deploy.
