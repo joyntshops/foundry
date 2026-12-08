@@ -6,4 +6,4 @@ Use GitHub's private vulnerability reporting on this repository (**Security → 
 
 ## What to know before running Foundry
 
-Foundry runs a coding agent inside your GitHub Actions job. The trust boundary is the same as CI's, and the [security model](docs/foundry/overview.md#security-model) in the overview describes it: who may start a run, what the agent can reach, how issue text is handled, and where secrets go.
+Foundry runs Claude Code inside your GitHub Actions job. The trust boundary is the same as CI's, and the [security model](docs/foundry/overview.md#security-model) in the overview describes it: who may start a run, what the agent can reach, how issue text is handled, and where secrets go.

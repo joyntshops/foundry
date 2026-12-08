@@ -54,8 +54,8 @@ The labels humans set are *settings*, read when the agent is launched:
 |---|---|
 | `mode:plan` | The first run produces a plan for approval instead of code. Approve with `@foundry go`, revise with `@foundry go <feedback>`. See [Reviewing a plan](#reviewing-a-plan). |
 | `mode:auto` | Full permissions; the default when no mode label is present. |
-| `mode:default` | The agent's own step-by-step permission mode. Under the Action nobody is there to answer its prompts, so this is only useful with a backend that does not prompt. |
-| `agent:*` | Selects a backend via `agent_label_map`. |
+| `mode:default` | Claude Code's own step-by-step permission mode. Under the Action nobody is there to answer its prompts, so it is rarely useful. |
+| `agent:*` | Selects an agent configuration (usually a model) via `agent_label_map`. |
 
 ### Who may command Foundry
 

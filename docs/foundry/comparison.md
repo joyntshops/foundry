@@ -13,7 +13,7 @@ Foundry runs the same way and bills the same way, and its `claude-code` preset i
 | Review | the agent can review | approve → rebase onto the integration branch → wait for checks → merge; siblings that now conflict get their agent back |
 | Branch model | whatever the agent does | feature → integration → production, named per repo |
 | Outcome | the agent's reply | a typed report (done, needs input, plan ready, blocked); control flow never reads prose |
-| The agent | Claude Code | any CLI that can write the report; Claude Code is a preset |
+| The agent | Claude Code | Claude Code |
 | State | none between jobs | rebuilt from the issue each job: labels, claim comment, status comment, PR |
 
 Use `claude-code-action` when a mention-and-reply is the whole job: answer a question, review a diff, make a one-off change. Use Foundry when the issue is a task that has to come out the other end as a verified, previewed, merged pull request and a stakeholder needs to steer it on the way.

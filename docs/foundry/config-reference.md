@@ -13,7 +13,7 @@ GitHub repository in `owner/repo` format.
 Label names Foundry uses to show task state. Customize if your repo uses different label conventions. Only Foundry adds or removes them; a human adding one changes nothing.
 
 ### `mode_labels`
-Label names that control agent permission mode, applied by a human before `@foundry go`. `plan` makes the agent produce a plan for approval before implementing. `auto` (the default when no label is present) gives the agent full permissions. `default` is the agent's own step-by-step mode, which asks before tool use; under the Action nobody is there to answer, so it is only useful with a backend that does not prompt.
+Label names that control agent permission mode, applied by a human before `@foundry go`. `plan` makes the agent produce a plan for approval before implementing. `auto` (the default when no label is present) gives the agent full permissions. `default` is Claude Code's own step-by-step mode, which asks before tool use; under the Action nobody is there to answer, so it is rarely useful.
 
 ### `branches`
 The repo's long-lived branches, by name. `integration` is the moving branch feature branches are cut from and merged into; `production` is what it is promoted to (`foundry sync-integration` merges it back). Defaults `integration` and `main`. Set them to whatever the repo already deploys from: Foundry never asks a repo to rename a branch that its hosting, protection rules, or deploy workflows key on. The integration branch must exist on the remote; a `@foundry go` on a repo whose configured branch is missing is refused with the reason on the issue, never silently based on production.
@@ -54,19 +54,19 @@ If you change a trigger so it no longer starts with `@foundry`, change the workf
 Prefix for release tags. Default `v` produces tags like `v1.2.3`.
 
 ### `default_agent_backend`
-Name of the backend to use when no label-based match is found.
+Name of the entry in `agent_backends` to use when no `agent:*` label matches.
 
 ### `agent_backends`
-Map of backend definitions. Each backend has:
+Named Claude Code configurations, usually one per model. Each has:
 - `type`: Must be `command`
-- `preset`: `claude-code` uses the command Foundry maintains, so config never carries a stale copy
-- `command`: Shell command with template variable interpolation. Required without `preset`; overrides it when both are set. It must end the run with an [agent report](agent-backends.md#the-agent-report).
+- `preset`: `claude-code` uses the Claude Code command Foundry maintains, so config never carries a stale copy
+- `command`: Your own Claude Code command, with template variable interpolation. Required without `preset`; overrides it when both are set. It must end the run with an [agent report](claude-code.md#the-agent-report); see [Customising the command](claude-code.md#customising-the-command).
 - `env` (optional): Environment variables (also support template interpolation)
 
 There is no resume command. When a human answers or requests changes, the agent is relaunched with the message as its brief; sessions do not survive jobs.
 
 ### `agent_label_map`
-Optional mapping from issue label names to backend names. When an issue has a matching label, that backend is used instead of the default.
+Optional mapping from issue label names to entries in `agent_backends`. When an issue has a matching label, that entry is used instead of the default, for example `"agent:sonnet": claude-code-sonnet`.
 
 ### `preview`
 Configuration for preview/staging environments deployed per-task.

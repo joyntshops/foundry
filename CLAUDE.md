@@ -1,6 +1,6 @@
 # Joynt Foundry
 
-Orchestration layer that turns GitHub Issues into verified PRs by running a coding agent. Foundry is a GitHub Action; there is no daemon. This file is for whoever works on the repo next, agent or human. It records what is not obvious from the code.
+Orchestration layer that turns GitHub Issues into verified PRs by running Claude Code. Foundry is a GitHub Action; there is no daemon. This file is for whoever works on the repo next, agent or human. It records what is not obvious from the code.
 
 ## Shape of the repo
 
@@ -33,7 +33,7 @@ packages/foundry/src/
   commands/cancelled.ts      if: cancelled() step: a cancelled job's task → failed
   lib/worktree.ts            preserveWork (commit+push before a job ends waiting) and ensureWorktree (recreate on resume)
   lib/stores/file-store.ts   per-job cache of task state under ~/.joynt-foundry/
-  backends/                  agent backends; `command` is the only type, fully generic
+  backends/                  how the agent is launched; the `claude-code` preset is the supported path (the `command` type underneath is still generic)
   lib/templates.ts           reads packages/foundry/templates/ (shipped with the package; `init` writes them into a repo)
 packages/foundry/templates/  foundry.yml (the workflow, single source; docs link it), vercel-preview-url.sh, and
                              skills/foundry/SKILL.md (the Claude Code skill `init` installs; no repo-specific facts in it)
@@ -73,7 +73,7 @@ Those lines are exactly what CI runs; the broker has its own tests (fake JWKS, f
 - **Four commands, nothing else makes Foundry act.** `@foundry go`, `@foundry restart`, `@foundry stop` drive the agent; `@foundry preview` (and `preview off`) deploys or tears down a PR's preview, added by Walter's decision on 2026-11-10 for previews that cost money (`docs/foundry/maintainers/design-notes.md` has the reasoning). These are the only human actions (`lib/webhook.ts`). `preview` never changes a task's state and never launches the agent, and it is the only command accepted on a pull request; pull requests from forks are refused. Labels are status (`state:*`, Foundry-owned) and settings (`mode:*`, `agent:*`); plain comments are context and reach the agent through the issue file (`lib/thread.ts`), as instructions only when their author has write access; everyone else's are left out or, with `thread.outside_comments: quote`, quoted as background. Never add a path that puts an unauthorized person's text in the instruction thread. Do not add a label trigger or another comment trigger; add to what an existing command does. Commenters must have write access (`lib/authorize.ts`), with no way to widen that in config. Reviewers too: a review that requests changes relaunches the agent and an approval merges, so both pass the same check (`actedBy` in `commands/action.ts`); any new event a person can cause goes through it.
 - **Every non-success ending pushes the branch** (`preserveWork`), so `go` on a failed task has something to continue from.
 - **Branch names come from config.** `lib/branches.ts` (`integrationBranch`, `productionBranch`, `resolveBaseBranch`) is the only place that knows them. Never write `'integration'` or `'main'` in code: onboarding must not require renaming a branch that a repo's deploy tooling keys on. A missing integration branch is an error, never a fallback to production.
-- **Foundry is not the agent.** Backends are configured commands. Do not special-case Claude beyond parsing its transcript format.
+- **The agent is Claude Code, and Foundry is not the agent.** Claude Code is the only supported and documented agent, billed through `CLAUDE_CODE_OAUTH_TOKEN`. The launch is still a configured command (`backends/command.ts`) and control flow still reads only the typed report and facts, so keep Claude-specific code to launching it and parsing its transcript; do not let decisions depend on anything else Claude does. User docs must not offer other agents.
 - **`url_template` wins.** Provider command output is only read as a URL when there is no template. `gh workflow run` prints a run URL and this bit us.
 
 ## Known gaps, in priority order

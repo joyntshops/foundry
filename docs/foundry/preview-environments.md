@@ -51,7 +51,7 @@ preview:
   ready_timeout_seconds: 900           # Vercel's build time, not Foundry's
 ```
 
-with `VERCEL_PREVIEW_PROJECT` set on the backend's `env` or in the workflow. Each commit has its own URL, so a relaunched task is never verified against a stale page, and no `down_command` is needed because Vercel expires previews itself. On the Vercel project:
+with `VERCEL_PREVIEW_PROJECT` set in the workflow. Each commit has its own URL, so a relaunched task is never verified against a stale page, and no `down_command` is needed because Vercel expires previews itself. On the Vercel project:
 
 - **Ignored Build Step** must let the feature-branch pattern build (for example `[[ "$VERCEL_GIT_COMMIT_REF" == feature/* ]]`) when the project otherwise builds production only.
 - **Deployment Protection off** on that project if stakeholders without a Vercel account are to open the preview from the issue, which is most of the point.

@@ -76,7 +76,7 @@ See [GitHub Action](github-action.md) for what each event does.
 
 ### `foundry report`
 
-Run **by the agent**, not by you: how a backend without structured output tells Foundry what happened. Needs no GitHub credentials.
+Run **by the agent**, not by you, and not needed with the `claude-code` preset, which returns the report as Claude Code structured output. It is the fallback: when the run's output carries no report, Foundry reads the file this command writes. Needs no GitHub credentials.
 
 ```bash
 foundry report --status done --summary "Added the greeting." --assumption "Placed it last."
@@ -85,7 +85,7 @@ foundry report --status plan_ready --summary "Plan attached." --plan-file plan.m
 foundry report --status blocked --summary "The package registry is unreachable."
 ```
 
-Validates, writes `$FOUNDRY_REPORT_FILE` (or `--file`), exits 2 with the reason on invalid input. See [The agent report](agent-backends.md#the-agent-report).
+Validates, writes `$FOUNDRY_REPORT_FILE` (or `--file`), exits 2 with the reason on invalid input. See [The agent report](claude-code.md#the-agent-report).
 
 ---
 
